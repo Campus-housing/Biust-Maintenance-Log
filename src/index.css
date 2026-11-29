@@ -225,3 +225,4 @@ button.topbar-user:hover .topbar-user-name { color: #F2A93C; }
 .attn-overdue { color: #E15554; border-color: #E1555566; }
 .attn-noaccess { color: #F2A93C; border-color: #F2A93C66; }
 .attn-unassigned { color: var(--muted); }
+.photo-chip { background: transparent; border: 1px solid var(--border-soft); color: var(--muted); border-radius: 9999px; font-size: 10px; padding: 2px 9px; cursor: pointer; font-family: inherit; }

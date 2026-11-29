@@ -4,6 +4,7 @@ import { db, usersCol } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { queueEmail } from '../utils/mail';
+import { usePhotoSrc } from '../utils/photos';
 import { STATUSES } from '../utils/constants';
 import { categoryMeta, statusMeta, formatDate, blockLabel, roomLabel, openAgeMs, formatAge } from '../utils/helpers';
 
@@ -22,6 +23,7 @@ export default function TicketDetailModal({ ticket, onClose, onOpenPhoto }) {
   const [assignees, setAssignees] = useState([]); // admin only: maintainers who could take this ticket
   const [assignBusy, setAssignBusy] = useState(false);
   const me = currentUser ? { uid: currentUser.uid, name: name || currentUser.email } : null;
+  const photoSrc = usePhotoSrc(ticket);
 
   useEffect(() => {
     if (!isAdmin) return undefined;
@@ -135,11 +137,11 @@ export default function TicketDetailModal({ ticket, onClose, onOpenPhoto }) {
           {cat.icon} {cat.label}
         </div>
         <p style={{ fontSize: 14, lineHeight: 1.5, margin: '0 0 12px' }}>{ticket.description}</p>
-        {ticket.photo && (
+        {photoSrc && (
           <img
-            src={ticket.photo} alt="issue"
+            src={photoSrc} alt="issue"
             style={{ width: '100%', borderRadius: 10, marginBottom: 12, cursor: 'pointer', display: 'block' }}
-            onClick={() => onOpenPhoto(ticket.photo)}
+            onClick={() => onOpenPhoto(photoSrc)}
           />
         )}
         <div style={{ fontSize: 12, color: 'var(--dim)', marginBottom: 4 }}>

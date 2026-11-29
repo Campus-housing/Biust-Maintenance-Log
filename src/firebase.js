@@ -20,3 +20,4 @@ export const publicBoardCol = collection(db, 'publicBoard');
 export const submissionsCol = collection(db, 'submissions');
 export const auditCol = collection(db, 'auditLog');
 export const mailCol = collection(db, 'mail');
+export const photosCol = collection(db, 'photos');

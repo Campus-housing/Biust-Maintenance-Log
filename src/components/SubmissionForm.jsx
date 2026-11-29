@@ -6,6 +6,7 @@ import { parseIssueText, parseIssueFile } from '../utils/parseIssues';
 import RoomField from './RoomField';
 import AreaChips from './AreaChips';
 import IssueChips from './IssueChips';
+import { savePhoto } from '../utils/photos';
 import SimilarWarning from './SimilarWarning';
 
 function newSubmissionBase(student) {
@@ -70,10 +71,11 @@ export default function SubmissionForm({ onClose, student }) {
     }
     setError(''); setSaving(true);
     try {
+      const photoId = photo ? await savePhoto(photo, { block, category, uid: student ? student.uid : null }) : null;
       await addDoc(submissionsCol, {
         ...newSubmissionBase(student),
         block, room: room.trim(), category, description: description.trim(),
-        reportedBy: reportedBy.trim(), contact: contact.trim(), urgent: !!urgent, photo: photo || null,
+        reportedBy: reportedBy.trim(), contact: contact.trim(), urgent: !!urgent, photoId,
       });
       setDone(1);
     } catch (e) {
@@ -126,7 +128,7 @@ export default function SubmissionForm({ onClose, student }) {
         await addDoc(submissionsCol, {
           ...newSubmissionBase(student),
           block: d.location, room: (d.room || '').trim(), category: d.category || 'access', description: d.description.trim(),
-          reportedBy: '', contact: d.contact || '', urgent: !!d.urgent, photo: null, rawText: d.rawText || '',
+          reportedBy: '', contact: d.contact || '', urgent: !!d.urgent, photoId: null, rawText: d.rawText || '',
         });
         sent.add(i);
       }

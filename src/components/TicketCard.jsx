@@ -1,5 +1,6 @@
 import { CATEGORY_COLORS } from '../utils/constants';
 import { CategoryIcon } from './icons';
+import { loadPhoto } from '../utils/photos';
 import { categoryMeta, statusMeta, formatDate, blockLabel, roomLabel, openAgeMs, formatAge, ageColor } from '../utils/helpers';
 
 export default function TicketCard({ ticket, onOpen, onOpenPhoto }) {
@@ -30,6 +31,12 @@ export default function TicketCard({ ticket, onOpen, onOpenPhoto }) {
             >
               <img src={ticket.photo} alt="issue" />
             </span>
+          )}
+          {!ticket.photo && ticket.photoId && (
+            <button
+              type="button" className="photo-chip" aria-label="View photo"
+              onClick={async (e) => { e.stopPropagation(); try { const src = await loadPhoto(ticket.photoId); if (src) onOpenPhoto(src); } catch (err) { console.error(err); } }}
+            >Photo</button>
           )}
           {Array.isArray(ticket.notes) && ticket.notes.length > 0 && (
             <span className="dim mono" style={{ fontSize: 10 }}>💬{ticket.notes.length}</span>

@@ -1,0 +1,13 @@
+// Only needed if you switch PHOTO_BACKEND to 'storage' in src/utils/photos.js (needs a Firebase plan that allows
+// Cloud Storage). UNTESTED. Anonymous reporting means uploads can't require sign-in, so size and type are capped;
+// turn on Firebase App Check to stop scripted abuse.
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /photos/{file} {
+      allow read: if request.auth != null;
+      allow write: if request.resource.size < 1 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

@@ -18,6 +18,12 @@ Full technical reference for the BIUST Maintenance & Facilities Log. See [README
 - [The board (dashboard)](#the-board-dashboard)
 - [Rooms, common areas and quick picks](#rooms-common-areas-and-quick-picks)
 - [Importing the legacy tracker](#importing-the-legacy-tracker)
+- [Assigned to and resolved by](#assigned-to-and-resolved-by)
+- [Attention list, service targets and hotspots](#attention-list-service-targets-and-hotspots)
+- [Duplicate-report warning](#duplicate-report-warning)
+- [Photos](#photos)
+- [Full backup to Excel](#full-backup-to-excel)
+- [Updates after a deploy](#updates-after-a-deploy)
 - [Importing reports from WhatsApp](#importing-reports-from-whatsapp)
 - [Accounts and sign-in](#accounts-and-sign-in)
 - [Security model](#security-model)
@@ -168,6 +174,9 @@ A raw, unreviewed report — created without any login, by a student reporting a
 - `users`: `active` (false = deactivated; missing counts as active), `mustChangePassword` (true until the person picks their own password), `lastLoginAt`. `role` may now be `student`.
 - `submissions`: `submittedByUid` / `submittedByEmail` when a signed-in student sent it (must equal the sender's own uid/email).
 - `submissions` and `tickets`: `source` (`whatsapp` when imported from a chat), `sourceKey` (a fingerprint used to stop the same message being imported twice), and — on submissions only — `originalReportedAt` (the real report date, e.g. the WhatsApp message time, which becomes the ticket's `reportedAt` when accepted) and `importedByUid`.
+- `tickets`: `assignedTo` and `resolvedBy` (each `{ uid, name }`, or null), and `photoId` (the id of a document in `photos`, or — if Cloud Storage is ever switched on — an `https` link). Older tickets may still carry an embedded `photo` (base64); it keeps working and can be moved out by an admin.
+- `submissions`: `photoId`, as above.
+- `photos/{id}`: `data` (a compressed JPEG data-URL), `block`, `category` (used by the rules to decide who may see it), `createdAt`, and `createdByUid` when a signed-in person sent it.
 - `tickets`: `studentUid` / `studentEmail` when the ticket came from a signed-in student's report (never copied to `publicBoard`).
 - `auditLog/{id}`: `at, byUid, byName, action, targetEmail, …` — append-only admin activity (admin-only read/write).
 - `mail/{id}`: `to, message{subject,text}` — outgoing email queue, used only once the Trigger Email extension is installed.
@@ -274,8 +283,31 @@ service cloud.firestore {
       allow read: if isAdmin()
                     || (isReporter() && resource.data.block in myAssignedBlocks())
                     || isSubmitter();
+      // RAs (for their blocks) and admin may only touch the review fields; admin may also move a photo out to its own document.
+      allow update: if (isAdmin()
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedByName','reviewedAt','linkedTicketId','photoId','photo']))
+                    || (isReporter() && resource.data.block in myAssignedBlocks()
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedByName','reviewedAt','linkedTicketId']));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- photos: each in its own small document, fetched only when someone opens it ----------
+    match /photos/{photoId} {
+      // Anyone may attach a photo to a report (anonymous reporting has no account); size and type are limited.
+      allow create: if request.resource.data.keys().hasOnly(['data', 'block', 'category', 'createdAt', 'createdByUid'])
+                    && request.resource.data.data is string
+                    && request.resource.data.data.size() < 950000
+                    && request.resource.data.data.startsWith('data:image/')
+                    && (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid);
+      // Same visibility as the ticket it belongs to: admin/supervisor, a maintainer for that category,
+      // the RA for that block, and the person who sent it.
+      allow read: if isAdmin() || isSupervisor()
+                    || (isMaintainer() && (mySpecialty() == 'all' || mySpecialty() == resource.data.category))
+                    || (isReporter() && resource.data.block in myAssignedBlocks())
+                    || (isSignedIn() && 'createdByUid' in resource.data && resource.data.createdByUid == request.auth.uid);
+      // When an RA corrects a report's block/category on accepting it, the photo's access fields follow.
       allow update: if (isAdmin() || (isReporter() && resource.data.block in myAssignedBlocks()))
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedByName','reviewedAt','linkedTicketId']);
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['block', 'category']);
       allow delete: if isAdmin();
     }
 
@@ -317,6 +349,8 @@ service cloud.firestore {
 - A student reads only the submissions that carry their own uid; a signed-in student cannot submit under someone else's uid or email.
 - `auditLog` is append-only and admin-only; `mail` can be written by the team but never read back.
 - Only team members (admin, supervisor, maintainer, RA) may attach an `originalReportedAt` to a submission, so nobody anonymous or a student can backdate a report.
+- A photo is readable only by whoever may see its ticket (admin, supervisor, the maintainer for that category, the RA for that block, and the person who sent it); anyone may attach one to a report (anonymous reporting has no account) but only an image under ~0.95 MB; an RA or admin may change a photo's `block`/`category` (never its pixels); only an admin may delete one.
+- On a submission, RAs may touch only the review fields; **admin** may additionally move a photo out (`photoId`/`photo`) — that is what "Move existing photos" does.
 
 ## Roles, in detail
 
@@ -418,6 +452,47 @@ node tools/import-legacy/import.mjs  <file.xlsx> --commit --service-account <key
 - **The commit path has not been run against a real Firebase project** — only the dry run is tested. Try it on a throwaway project or the emulator first.
 - The spreadsheet contains personal data (contact numbers): keep it out of git (`legacy-data/` and `*.service-account.json` are git-ignored).
 
+## Assigned to and resolved by
+
+On a ticket, maintainers and admins see an **Assigned to** row. *Assign to me* takes the ticket; *Unassign* releases it; admins also get an **Assign to…** list of active maintainers (those whose specialty covers the ticket's category). A maintainer who sets an unassigned ticket to *In progress* takes it automatically. Marking a ticket **Done** records *Resolved by*; moving it out of Done clears that. Every change is also written into the ticket's notes thread.
+
+The board has **Mine** (maintainers/admins) and **Unassigned** filter chips and cards show the assignee's first name. The Summary's **Team workload** lists, per person, tickets open now, tickets resolved, and average time to fix, plus how many open tickets have nobody assigned. Excel exports and the backup include *Assigned To* and *Resolved By*. Supervisors see this read-only. No rules change was needed (maintainers/admins could already update tickets they manage).
+
+## Attention list, service targets and hotspots
+
+**Service targets** (`SLA_HOURS` in `src/utils/constants.js`, per category; an urgent ticket is held to the shorter of 24 h and its category target). The defaults are **assumptions** — Electricity 72 h, Plumbing 48 h, Carpentry 168 h, Access/Other 48 h, Transport 48 h, WiFi 72 h, Inventory 336 h — edit them to match real policy. `NO_ACCESS_ALERT_DAYS` (3) and `UNASSIGNED_ALERT_HOURS` (24) set the other two triggers.
+
+**Needs attention** (dashboard card, collapsed by default, not shown on the public board) lists open tickets that are *overdue* against their target (with how long), *stuck on No access* for more than 3 days, or *unassigned* for more than 24 h — worst first, top eight, tap one to open it.
+
+**Summary → Service targets:** percentage of resolved tickets fixed within target, tickets overdue right now, and a per-category table (target, fixed in time, overdue). **Summary → Hotspots:** rooms with two or more reports, and *faults that keep coming back* (same room + same category reported again within 60 days — a sign the first repair didn't hold). Both respect the semester and the location picked in the Summary; reports with no room are left out.
+
+## Duplicate-report warning
+
+While reporting (staff form, student form, anonymous form), once a location, room and category are chosen the app checks the **public status board** for an open report of the same kind in the same room and shows "This may already be reported", with the description, status and age. It never blocks sending. It uses the public board, so it works for people without an account; it is skipped when the room is blank (two unrelated common-area faults would otherwise trigger false warnings); results are cached for a minute per location.
+
+## Photos
+
+New photos are saved **in their own small documents** (collection `photos`) and only fetched when someone opens a ticket, a report in the Inbox, or taps the **Photo** chip on a card — so the board no longer downloads every picture. Photos are still compressed to ≤ 700 px JPEG in the browser. Existing photos stay embedded in their tickets until an admin presses **Manage → Photos → Move existing photos** (safe to repeat; it also does the same for reports waiting in the Inbox).
+
+`PHOTO_BACKEND` in `src/utils/photos.js` can be switched from `'firestore'` to `'storage'` to use **Firebase Cloud Storage** instead (the ticket then stores an `https` link). That path is **untested**, and as far as we know newer Firebase projects need the paid Blaze plan for Cloud Storage — check your console before relying on it. `storage.rules` holds the matching rules. Photos are not included in the Excel backup (the *Photo* column says yes/no).
+
+## Full backup to Excel
+
+**Manage → Backup → Download full backup (Excel)** (admin only) builds one workbook, in the browser, from everything the admin can read:
+
+- **Dashboard** — KPI tiles (total, open, closed, average days to fix, fixed within target, overdue now) and five native Excel charts: calls by block (open vs closed), calls by category, reports per month, average time to fix per month, and speed bands (Fast ≤ 2 d / Normal 3–5 / Slow 6–10 / Critical 11+).
+- **Calls** — every ticket in the old tracker's columns (Call ID, Date Reported, Block, Room, Category, Description, Status, Date Closed, Days Open, Resolution) plus urgent, reported-by, contact, assigned-to, resolved-by, semester, SLA target and result, month, notes, ticket id and a photo flag. Frozen header, filters, dropdowns for status/category/block/urgent, and colour rules for status, SLA result and days open.
+- **Summary** — the block / category / month / speed-band / service-target tables the charts read. **Hotspots**, **Notes** (every note and automatic history line), **Submissions**, **Accounts** (no passwords exist in the app), **Audit log**, **Lists** (blocks, categories, statuses, valid rooms per block) and **About** (what is where, caveats).
+- Days Open, Resolution, SLA result and every Summary figure are **live formulas** on the Calls sheet, so editing a row updates the numbers and charts. Formulas cover 500 spare rows.
+
+**How it was checked.** The workbook was built from the real tracker data (328 calls), opened and rendered in LibreOffice (all charts draw with the right numbers), and LibreOffice was made to recalculate every formula from scratch: **1,004 results matched** the values the builder wrote. It has **not** been opened in desktop Excel (unavailable here); the chart XML mirrors the structure of a reference file written by XlsxWriter, which Excel accepts. If Excel ever offers to "repair" it, please report. "Oldest open (days)" uses `MAXIFS` (Excel 2019 / Microsoft 365).
+
+**Restoring.** It is a snapshot, not a one-click restore: `tools/import-legacy` understands these column headers. **Privacy:** the file contains names, emails and contact numbers — keep it private. The Excel code loads only when the button is pressed (about 930 KB, 256 KB compressed) so it doesn't slow the app. A test harness is in `tools/backup-test/` (`node tools/backup-test/build.mjs <tracker.xlsx> out.xlsx`).
+
+## Updates after a deploy
+
+Every build is stamped with an id that is baked into the app, into `sw.js` (so each deploy has its own cache) and into `version.json`. The service worker now fetches the **page** from the network first (the cache is only an offline fallback), and the running app checks for a newer build when it is opened, when the tab regains focus, and every 30 minutes. When one exists a **"A new version is available — Refresh"** banner appears; it waits for a tap, so nobody is switched mid-form. Caveat: browsers that still hold the *old* service worker may show the previous version once after the first deploy that contains this change; after that, updates are announced.
+
 ## Importing reports from WhatsApp
 
 **Can the app connect to WhatsApp? Not live, and not to your existing groups.**
@@ -453,7 +528,7 @@ node tools/import-legacy/import.mjs  <file.xlsx> --commit --service-account <key
 
 ## Security model
 
-Authority lives in `firestore.rules`; the UI only hides things for convenience. The rules were rewritten in this round (see the bullets under [Security rules](#security-rules)) and tests are in `tools/rules-test/` (19 tests; run `npm install && npm test` in that folder — needs Java and the Firebase CLI). **At the time of writing the tests had not been run** (the emulator could not be downloaded), so run them before relying on the rules; you can also try the cases in the Firebase console's *Rules Playground*.
+Authority lives in `firestore.rules`; the UI only hides things for convenience. The rules were rewritten in this round (see the bullets under [Security rules](#security-rules)) and tests are in `tools/rules-test/` (23 tests; run `npm install && npm test` in that folder — needs Java and the Firebase CLI). **At the time of writing the tests had not been run** (the emulator could not be downloaded), so run them before relying on the rules; you can also try the cases in the Firebase console's *Rules Playground*.
 
 **Roll-out order matters:** publish the new rules in the Firebase console **before** (or together with) deploying the app. The new app code works with the new rules; old app code still works with them except that *new self sign-ups* from an old page would be refused (they'd try to create an "RA").
 

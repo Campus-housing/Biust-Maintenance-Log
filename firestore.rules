@@ -97,8 +97,31 @@ service cloud.firestore {
       allow read: if isAdmin()
                     || (isReporter() && resource.data.block in myAssignedBlocks())
                     || isSubmitter();
+      // RAs (for their blocks) and admin may only touch the review fields; admin may also move a photo out to its own document.
+      allow update: if (isAdmin()
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedByName','reviewedAt','linkedTicketId','photoId','photo']))
+                    || (isReporter() && resource.data.block in myAssignedBlocks()
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedByName','reviewedAt','linkedTicketId']));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- photos: each in its own small document, fetched only when someone opens it ----------
+    match /photos/{photoId} {
+      // Anyone may attach a photo to a report (anonymous reporting has no account); size and type are limited.
+      allow create: if request.resource.data.keys().hasOnly(['data', 'block', 'category', 'createdAt', 'createdByUid'])
+                    && request.resource.data.data is string
+                    && request.resource.data.data.size() < 950000
+                    && request.resource.data.data.startsWith('data:image/')
+                    && (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid);
+      // Same visibility as the ticket it belongs to: admin/supervisor, a maintainer for that category,
+      // the RA for that block, and the person who sent it.
+      allow read: if isAdmin() || isSupervisor()
+                    || (isMaintainer() && (mySpecialty() == 'all' || mySpecialty() == resource.data.category))
+                    || (isReporter() && resource.data.block in myAssignedBlocks())
+                    || (isSignedIn() && 'createdByUid' in resource.data && resource.data.createdByUid == request.auth.uid);
+      // When an RA corrects a report's block/category on accepting it, the photo's access fields follow.
       allow update: if (isAdmin() || (isReporter() && resource.data.block in myAssignedBlocks()))
-                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','reviewedBy','reviewedByName','reviewedAt','linkedTicketId']);
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['block', 'category']);
       allow delete: if isAdmin();
     }
 

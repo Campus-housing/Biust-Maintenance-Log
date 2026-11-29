@@ -7,6 +7,7 @@ import { BLOCK_GROUPS, CATEGORIES } from '../utils/constants';
 import { categoryMeta, formatDate, makeTicketCode, publicMirror, semesterForDate, blockLabel } from '../utils/helpers';
 import RoomField from './RoomField';
 import WhatsAppImport from './WhatsAppImport';
+import LazyPhoto from './LazyPhoto';
 import { BLOCKS } from '../utils/constants';
 
 function SubmissionCard({ s, onAccept, onDecline }) {
@@ -57,7 +58,7 @@ function SubmissionCard({ s, onAccept, onDecline }) {
       </button>
       {open && (
         <div className="user-editor">
-          {s.photo && <img src={s.photo} alt="submitted" style={{ width: '100%', borderRadius: 10, marginBottom: 10 }} />}
+          <LazyPhoto item={s} style={{ width: '100%', borderRadius: 10, marginBottom: 10 }} />
           <div className="form-grid-2" style={{ marginBottom: 8 }}>
             <div>
               <label className="field-label">Location</label>
@@ -135,7 +136,7 @@ export default function SubmissionsPanel({ onClose }) {
     const ticket = {
       code, block: draft.block, room: draft.room.trim(), category: draft.category,
       description: draft.description.trim(), reportedBy: submission.reportedBy || '', contact: draft.contact.trim(),
-      urgent: !!draft.urgent, photo: submission.photo || null,
+      urgent: !!draft.urgent, photoId: submission.photoId || null, ...(submission.photo ? { photo: submission.photo } : {}),
       status: 'pending', reportedAt, acceptedAt: new Date().toISOString(),
       resolvedAt: null, semester: semesterForDate(reportedAt).id,
       ...(submission.source ? { source: submission.source, sourceKey: submission.sourceKey || '' } : {}),
@@ -146,6 +147,9 @@ export default function SubmissionsPanel({ onClose }) {
       }],
     };
     const ref = await addDoc(ticketsCol, ticket);
+    if (submission.photoId && !/^https?:/i.test(submission.photoId) && (draft.block !== submission.block || draft.category !== submission.category)) {
+      updateDoc(doc(db, 'photos', submission.photoId), { block: draft.block, category: draft.category }).catch((e) => console.error('photo access update failed', e));
+    }
     setDoc(doc(db, 'publicBoard', ref.id), publicMirror(ticket)).catch((e) => console.error('public mirror write failed', e));
     await updateDoc(doc(db, 'submissions', submission.id), {
       status: 'accepted', reviewedBy: currentUser.uid, reviewedByName: name || currentUser.email, reviewedAt: new Date().toISOString(), linkedTicketId: ref.id,

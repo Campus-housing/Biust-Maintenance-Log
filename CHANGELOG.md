@@ -108,7 +108,19 @@ The owner shared the real tracker; it was read in full (formulas, dropdown valid
 - **Import from WhatsApp.** Export a chat from WhatsApp and import it (Inbox → *Import from WhatsApp*): the app finds the reports, understands the group's header style and Setswana phrasing, keeps each message's original date and sender, flags ones someone replied "done" to, skips what you untick, never imports the same message twice, and sends the rest to the Inbox. Admins get **Accept all** for a big backlog. Accepted tickets are dated from the chat, so ageing and analytics are honest. There is deliberately no live link into WhatsApp (see DOCUMENTATION.md for why and the options).
 - **Rules:** only team members may carry an original (earlier) report date on a submission. Rules test added.
 - **Verification:** build 82 modules, 0 errors; lint 0 errors (18 warnings repo-wide, 9 in `src/`); smoke test 73 checks, all passing (including a full import → Accept all → re-import cycle). Still true: the security rules have not been run against an emulator.
-- **Queued, not started** (requested next): full Excel backup that matches/betters the tracker, assigned-to and resolved-by, duplicate-report warning, attention list and SLAs, hotspots, moving photos out of ticket documents, and an "update available" prompt after a deploy.
+- The seven items queued here (backup, assigned-to/resolved-by, duplicate warning, attention list and SLAs, hotspots, photos, update prompt) were delivered in v15.
+
+## v15 — Backup, ownership, early warnings, lighter photos, fresher deploys
+
+- **Full backup to Excel** (Manage → Backup): a dashboard with five native charts, every call in the old tracker's columns with live formulas, summary tables, hotspots, notes, reports, accounts, audit log, lists and an About sheet. Opened and rendered in LibreOffice; every one of 1,004 formula results re-checked by an independent recalculation (0 mismatches). Not yet opened in desktop Excel.
+- **Assigned to / resolved by.** Take a ticket (or have it taken when work starts), admins can assign to a maintainer, Done records who fixed it; *Mine* / *Unassigned* filters; team workload and average fix time per person in the Summary.
+- **Duplicate-report warning** before sending a report for a room that already has an open one (works for students and anonymous reporters too).
+- **Needs-attention list and service targets (SLAs).** Overdue, stuck-on-no-access and unassigned tickets surface on the dashboard; the Summary adds % fixed within target and what is overdue. Targets are assumptions in `constants.js` — please confirm them.
+- **Hotspots:** rooms with repeated reports and faults that keep coming back within 60 days.
+- **Photos moved out of ticket documents** into their own documents, loaded only when opened (an admin button moves the old ones); security rules mirror ticket visibility; a Cloud Storage switch exists but is off and untested.
+- **No more stale app after a deploy:** build-stamped service worker (page fetched network-first), update detection, and a "new version available — Refresh" banner.
+- **Verification:** build 95 modules, 0 errors; lint 0 errors (22 warnings repo-wide, 13 in `src/`); smoke test 98 checks all passing (including a real Excel download opened and inspected); rules tests 23 written but still **never run** against an emulator, so the rules (including the new photo and submission rules) remain unverified.
+- Two sandbox resets mid-round lost uncommitted work; it was rebuilt from the conversation and a safety snapshot is now taken after each stage.
 
 ## How the app has improved
 
@@ -129,6 +141,9 @@ The owner shared the real tracker; it was read in full (formulas, dropdown valid
 | Replacing the SharePoint tracker | — | Every tracker function covered (docs/TRACKER-PARITY.md) + importer for its history |
 | Accounts and security | Everyone self-signed-up as an "RA"; rules let users edit their own blocks | Student and staff sign-in, admin-created accounts of every role (email invite or temporary password), reset/deactivate, audit log, hardened rules |
 | Moving off WhatsApp | Reports scattered through group chats | Import a chat export with original dates, then track everything in the app |
+| Backups | None (data lived in Firestore only) | One-click Excel backup with dashboard and live formulas |
+| Ownership | Nobody recorded who took or fixed a ticket | Assigned-to, resolved-by, workload per person |
+| Photos | Stored inside every ticket (heavy to load) | Own documents, loaded on demand |
 | Setup | N/A | One README + one DOCUMENTATION.md, step by step |
 
 ## Where to take it next

@@ -5,6 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { BLOCK_GROUPS, FACILITIES_GROUP, CATEGORIES } from '../utils/constants';
 import { makeTicketCode, publicMirror, currentSemester } from '../utils/helpers';
+import { savePhoto } from '../utils/photos';
 import RoomField from './RoomField';
 import AreaChips from './AreaChips';
 import IssueChips from './IssueChips';
@@ -71,10 +72,19 @@ export default function TicketFormModal({ onClose }) {
     }
     setError(''); setSaving(true);
     const code = makeTicketCode(block, room.trim());
+    let photoId = null;
+    try {
+      if (photo) photoId = await savePhoto(photo, { block, category, uid: currentUser.uid });
+    } catch (e) {
+      console.error(e);
+      setError('Could not save the photo. Try again, or send without it.');
+      setSaving(false);
+      return;
+    }
     const ticket = {
       code, block, room: room.trim(), category, description: description.trim(),
       reportedBy: reportedBy.trim(), contact: contact.trim(),
-      urgent: !!urgent, photo: photo || null,
+      urgent: !!urgent, photoId,
       status: 'pending', reportedAt: new Date().toISOString(), resolvedAt: null, semester: currentSemester().id,
       reportedByUid: currentUser.uid, notes: [],
     };

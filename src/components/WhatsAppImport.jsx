@@ -92,7 +92,7 @@ export default function WhatsAppImport({ onClose }) {
         await Promise.all(chosen.slice(i, i + 20).map(async (r) => {
           await addDoc(submissionsCol, {
             block: r.location, room: (r.room || '').trim(), category: r.category || 'access', description: r.description.trim(),
-            reportedBy: r.sender || '', contact: r.contact || '', urgent: !!r.urgent, photo: null, rawText: r.rawText || '',
+            reportedBy: r.sender || '', contact: r.contact || '', urgent: !!r.urgent, photoId: null, rawText: r.rawText || '',
             status: 'pending', submittedAt: now, originalReportedAt: r.originalReportedAt, source: 'whatsapp', sourceKey: r.sourceKey,
             importedByUid: currentUser.uid,
           });

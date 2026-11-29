@@ -7,6 +7,8 @@ import { useToast } from '../contexts/ToastContext';
 import { SPECIALTIES, ROLE_OPTIONS, RESIDENTIAL_BLOCKS } from '../utils/constants';
 import { specialtyLabel, friendlyAuthError, blockLabel, validatePassword, generatePassword, formatDate } from '../utils/helpers';
 import { logAudit } from '../utils/audit';
+import { migratePhotos } from '../utils/photos';
+import { downloadFullBackup } from '../utils/backupDownload';
 
 const ROLE_LABEL_MAP = Object.fromEntries(ROLE_OPTIONS.map((r) => [r.id, r.label]));
 const ROLE_ICON = { student: '🎓', reporter: '🏠', maintainer: '🔧', supervisor: '👁️', admin: '🛡️' };
@@ -163,6 +165,8 @@ export default function AdminPanel({ onClose }) {
   const [usersLoading, setUsersLoading] = useState(true);
   const [editingUserId, setEditingUserId] = useState(null);
   const [auditRows, setAuditRows] = useState(null);
+  const [backup, setBackup] = useState({ busy: false, result: null, error: '' });
+  const [photoMove, setPhotoMove] = useState({ busy: false, count: 0, done: false, error: '' });
 
   async function loadUsers() {
     setUsersLoading(true);
@@ -232,6 +236,33 @@ export default function AdminPanel({ onClose }) {
       setError(friendlyAuthError(e));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleBackup() {
+    setBackup({ busy: true, result: null, error: '' });
+    try {
+      const result = await downloadFullBackup({ generatedBy: adminName || currentUser.email });
+      logAudit(currentUser, adminName, 'backup.download', { count: result.tickets });
+      setBackup({ busy: false, result, error: '' });
+      showToast('Backup downloaded');
+    } catch (e) {
+      console.error(e);
+      setBackup({ busy: false, result: null, error: 'Could not build the backup. Check your connection and try again.' });
+    }
+  }
+
+  async function handleMovePhotos() {
+    if (!window.confirm('Move every photo that is still stored inside a ticket or report into its own document? This is safe to repeat and makes the board load faster.')) return;
+    setPhotoMove({ busy: true, count: 0, done: false, error: '' });
+    try {
+      const moved = await migratePhotos((n) => setPhotoMove((p) => ({ ...p, count: n })));
+      logAudit(currentUser, adminName, 'photos.move', { count: moved });
+      setPhotoMove({ busy: false, count: moved, done: true, error: '' });
+      showToast(moved + ' photos moved');
+    } catch (e) {
+      console.error(e);
+      setPhotoMove((p) => ({ ...p, busy: false, error: 'Stopped part-way — it is safe to run again.' }));
     }
   }
 
@@ -414,6 +445,28 @@ export default function AdminPanel({ onClose }) {
             ))
           )}
         </div>
+
+        <div className="dash" style={{ margin: '16px 0 12px' }}></div>
+        <label className="field-label">Backup</label>
+        <p className="dim" style={{ fontSize: 11, margin: '6px 0 8px', lineHeight: 1.5 }}>
+          A full copy of everything as one Excel file: every call in the old tracker's layout, a dashboard with charts, summaries, hotspots, notes, reports, accounts and the activity log. Photos are not included. It contains names and contact numbers — keep it private.
+        </p>
+        <button type="button" className="badge-btn" disabled={backup.busy} onClick={handleBackup}>
+          {backup.busy ? 'Building…' : 'Download full backup (Excel)'}
+        </button>
+        {backup.result && <p style={{ fontSize: 12, color: '#4FB477', margin: '8px 0 0' }}>Saved — {backup.result.tickets} calls, {backup.result.submissions} reports, {backup.result.accounts} accounts.</p>}
+        {backup.error && <p className="form-error">{backup.error}</p>}
+        <div className="dash" style={{ margin: '16px 0 12px' }}></div>
+
+        <label className="field-label">Photos</label>
+        <p className="dim" style={{ fontSize: 11, margin: '6px 0 8px', lineHeight: 1.5 }}>
+          New photos are stored separately and loaded only when opened, so the board stays fast. Older photos are still inside their tickets — move them once:
+        </p>
+        <button type="button" className="badge-btn" disabled={photoMove.busy} onClick={handleMovePhotos}>
+          {photoMove.busy ? 'Moving… ' + photoMove.count : 'Move existing photos'}
+        </button>
+        {photoMove.done && <p style={{ fontSize: 12, color: '#4FB477', margin: '8px 0 0' }}>Done — {photoMove.count} {photoMove.count === 1 ? 'photo' : 'photos'} moved.</p>}
+        {photoMove.error && <p className="form-error">{photoMove.error}</p>}
 
         <div className="dash" style={{ margin: '16px 0 12px' }}></div>
         <details onToggle={(e) => { if (e.target.open && auditRows === null) loadAudit(); }}>
