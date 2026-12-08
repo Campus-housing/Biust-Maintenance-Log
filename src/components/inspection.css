@@ -1,0 +1,26 @@
+.insp-launch { position: fixed; left: 16px; bottom: 20px; z-index: 60; background: var(--card); color: var(--text); border: 1px solid var(--border-soft); border-radius: 9999px; padding: 10px 16px; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.insp-launch:hover { border-color: #F2A93C; }
+.insp-bar { height: 8px; background: var(--border); border-radius: 9999px; overflow: hidden; margin: 8px 0 6px; }
+.insp-bar > span { display: block; height: 100%; background: #4FB477; border-radius: 9999px; transition: width .2s ease; }
+.insp-rooms { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0 14px; }
+@media (min-width: 520px) { .insp-rooms { grid-template-columns: repeat(3, 1fr); } }
+.insp-room { text-align: left; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; cursor: pointer; font-family: inherit; color: var(--text); display: flex; flex-direction: column; gap: 2px; }
+.insp-room-name { font-weight: 700; font-size: 14px; }
+.insp-room-state { font-size: 11px; color: var(--dim); }
+.insp-room-done { border-color: #4FB47766; } .insp-room-done .insp-room-state { color: #4FB477; }
+.insp-room-issues { border-color: #E1555577; } .insp-room-issues .insp-room-state { color: #E15554; }
+.insp-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.insp-item-label { font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.insp-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.insp-seg button { background: transparent; border: 1px solid var(--border-soft); color: var(--muted); border-radius: 10px; padding: 9px 4px; font-family: inherit; font-size: 12px; cursor: pointer; }
+.insp-seg button:disabled { opacity: .7; cursor: default; }
+.insp-seg .on-good { background: #4FB47722; border-color: #4FB477; color: #4FB477; font-weight: 700; }
+.insp-seg .on-notgood { background: #E1555522; border-color: #E15554; color: #E15554; font-weight: 700; }
+.insp-seg .on-unavailable { background: #F2A93C22; border-color: #F2A93C; color: #F2A93C; font-weight: 700; }
+.insp-stepper { display: inline-flex; align-items: center; gap: 12px; }
+.insp-stepper button { width: 34px; height: 34px; border-radius: 9px; border: 1px solid var(--border-soft); background: transparent; color: var(--text); font-size: 18px; cursor: pointer; }
+.insp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.insp-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.insp-section { margin: 6px 0 14px; padding: 0 0 2px; }
+.insp-h { margin: 16px 0 2px; padding: 6px 10px; font-size: 13px; letter-spacing: .02em; background: var(--border); border-radius: 8px; }
+.insp-tickets { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border: 1px solid #F2A93C88; border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }

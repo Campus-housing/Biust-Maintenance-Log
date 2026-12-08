@@ -125,6 +125,20 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---------- room inspections (one document per block per semester) ----------
+    match /inspections/{inspectionId} {
+      allow read: if isAdmin() || isSupervisor()
+                  || (isReporter() && resource.data.block in myAssignedBlocks());
+      allow create: if (isAdmin() || (isReporter() && request.resource.data.block in myAssignedBlocks()))
+                    && request.resource.data.inspectorUid == request.auth.uid
+                    && request.resource.data.status == 'draft';
+      allow update: if (isAdmin() || (isReporter() && resource.data.block in myAssignedBlocks()))
+                    && request.resource.data.block == resource.data.block
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['rooms', 'status', 'updatedAt', 'completedAt', 'completedBy']);
+      allow delete: if isAdmin();
+    }
+
     // ---------- admin audit trail (append-only) ----------
     match /auditLog/{id} {
       allow create: if isAdmin() && request.resource.data.byUid == request.auth.uid;

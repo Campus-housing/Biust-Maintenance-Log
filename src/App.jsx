@@ -16,6 +16,7 @@ import AdminPanel from './components/AdminPanel';
 import SummaryPanel from './components/SummaryPanel';
 import SubmissionsPanel from './components/SubmissionsPanel';
 import PhotoOverlay from './components/PhotoOverlay';
+import InspectionLauncher from './components/InspectionLauncher';
 import StudentHome from './components/StudentHome';
 import SubmissionForm from './components/SubmissionForm';
 import AccountPanel from './components/AccountPanel';
@@ -142,6 +143,7 @@ export default function App() {
       {summaryOpen && <SummaryPanel tickets={visibleTickets} semesterLabel={semesterLabel} onClose={() => setSummaryOpen(false)} />}
       {inboxOpen && <SubmissionsPanel onClose={() => setInboxOpen(false)} />}
       <PhotoOverlay url={photoUrl} onClose={() => setPhotoUrl(null)} />
+      <InspectionLauncher />
     </div>
   );
 }
