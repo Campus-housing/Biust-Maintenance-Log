@@ -37,6 +37,8 @@ beforeEach(async () => {
     await setDoc(doc(f, 'submissions', 'subStu'), submission({ submittedByUid: 'stu', submittedByEmail: 'stu@x.com' }));
     await setDoc(doc(f, 'submissions', 'subAnon'), submission());
     await setDoc(doc(f, 'submissions', 'subOtherBlock'), submission({ block: 'A' }));
+    await setDoc(doc(f, 'photos', 'photoElecBPC'), { data: 'data:image/jpeg;base64,AAAA', block: 'BPC', category: 'electricity', createdAt: now });
+    await setDoc(doc(f, 'photos', 'photoStu'), { data: 'data:image/jpeg;base64,AAAA', block: 'BPC', category: 'plumbing', createdAt: now, createdByUid: 'stu' });
   });
 });
 
@@ -62,7 +64,7 @@ test('a user cannot raise their own privileges', async () => {
     await assertFails(updateDoc(ref(db(uid)), { role: 'admin' }));
     await assertFails(updateDoc(ref(db(uid)), { assignedBlocks: ['A', 'B', 'BPC'] }));
     await assertFails(updateDoc(ref(db(uid)), { specialty: 'all' }));
-    await assertFails(updateDoc(ref(db(uid)), { active: true }));
+    await assertFails(updateDoc(ref(db(uid)), { active: false }));
   }
 });
 test('a user may update only name, lastLoginAt, and clear mustChangePassword', async () => {
@@ -183,4 +185,50 @@ test('only the team can queue email, and nobody can read it back', async () => {
   await assertFails(addDoc(collection(anon(), 'mail'), mail));
   await assertFails(addDoc(collection(db('ra'), 'mail'), { ...mail, extra: 1 }));
   await assertFails(getDocs(collection(db('admin'), 'mail')));
+});
+
+// ---------- photos ----------
+test('anyone may attach a photo to a report, within limits', async () => {
+  const photo = (over = {}) => ({ data: 'data:image/jpeg;base64,AAAA', block: 'BPC', category: 'electricity', createdAt: now, ...over });
+  await assertSucceeds(addDoc(collection(anon(), 'photos'), photo()));
+  await assertSucceeds(addDoc(collection(db('stu'), 'photos'), photo({ createdByUid: 'stu' })));
+  await assertFails(addDoc(collection(db('stu'), 'photos'), photo({ createdByUid: 'stu2' })));
+  await assertFails(addDoc(collection(anon(), 'photos'), photo({ data: 'not an image' })));
+  await assertFails(addDoc(collection(anon(), 'photos'), photo({ data: 'data:image/jpeg;base64,' + 'A'.repeat(960000) })));
+  await assertFails(addDoc(collection(anon(), 'photos'), photo({ extra: 1 })));
+});
+test('a photo is readable only by whoever may see its ticket', async () => {
+  await assertSucceeds(getDoc(doc(db('admin'), 'photos', 'photoElecBPC')));
+  await assertSucceeds(getDoc(doc(db('sup'), 'photos', 'photoElecBPC')));
+  await assertSucceeds(getDoc(doc(db('ra'), 'photos', 'photoElecBPC')));
+  await assertSucceeds(getDoc(doc(db('elec'), 'photos', 'photoElecBPC')));
+  await assertFails(getDoc(doc(db('elec'), 'photos', 'photoStu')));
+  await assertSucceeds(getDoc(doc(db('stu'), 'photos', 'photoStu')));
+  await assertFails(getDoc(doc(db('stu2'), 'photos', 'photoStu')));
+  await assertFails(getDoc(doc(anon(), 'photos', 'photoElecBPC')));
+});
+test("only the RA/admin may change a photo's access fields, and never its pixels", async () => {
+  await assertSucceeds(updateDoc(doc(db('ra'), 'photos', 'photoElecBPC'), { category: 'plumbing' }));
+  await assertFails(updateDoc(doc(db('ra'), 'photos', 'photoElecBPC'), { data: 'data:image/jpeg;base64,BBBB' }));
+  await assertFails(updateDoc(doc(db('stu'), 'photos', 'photoStu'), { block: 'A' }));
+  await assertSucceeds(deleteDoc(doc(db('admin'), 'photos', 'photoStu')));
+  await assertFails(deleteDoc(doc(db('ra'), 'photos', 'photoElecBPC')));
+});
+test('moving a photo out of a submission is admin-only', async () => {
+  await assertSucceeds(updateDoc(doc(db('admin'), 'submissions', 'subAnon'), { photoId: 'photoElecBPC' }));
+  await assertFails(updateDoc(doc(db('ra'), 'submissions', 'subAnon'), { photoId: 'photoOther' }));
+});
+test('only admins may manage planned maintenance plans; supervisors can read', async () => {
+  const plan = { title: 'Geyser check', block: 'BPC', everyDays: 30, active: true };
+  const ref = doc(db('admin'), 'maintenancePlans', 'plan1');
+  await assertSucceeds(setDoc(ref, plan));
+  await assertSucceeds(getDoc(doc(db('sup'), 'maintenancePlans', 'plan1')));
+  await assertFails(getDocs(collection(db('elec'), 'maintenancePlans')));
+  await assertFails(getDocs(collection(db('ra'), 'maintenancePlans')));
+  await assertFails(getDocs(collection(anon(), 'maintenancePlans')));
+  await assertFails(setDoc(doc(db('sup'), 'maintenancePlans', 'plan2'), plan));
+  await assertFails(updateDoc(doc(db('sup'), 'maintenancePlans', 'plan1'), { active: false }));
+  await assertFails(deleteDoc(doc(db('sup'), 'maintenancePlans', 'plan1')));
+  await assertSucceeds(updateDoc(ref, { active: false }));
+  await assertSucceeds(deleteDoc(ref));
 });

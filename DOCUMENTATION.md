@@ -25,6 +25,7 @@ Full technical reference for the BIUST Maintenance & Facilities Log. See [README
 - [Full backup to Excel](#full-backup-to-excel)
 - [Updates after a deploy](#updates-after-a-deploy)
 - [Importing reports from WhatsApp](#importing-reports-from-whatsapp)
+- [Room inspections and maintenance tools](#room-inspections-and-maintenance-tools)
 - [Accounts and sign-in](#accounts-and-sign-in)
 - [Security model](#security-model)
 - [Emails](#emails)
@@ -180,6 +181,7 @@ A raw, unreviewed report — created without any login, by a student reporting a
 - `tickets`: `studentUid` / `studentEmail` when the ticket came from a signed-in student's report (never copied to `publicBoard`).
 - `auditLog/{id}`: `at, byUid, byName, action, targetEmail, …` — append-only admin activity (admin-only read/write).
 - `mail/{id}`: `to, message{subject,text}` — outgoing email queue, used only once the Trigger Email extension is installed.
+- `maintenancePlans/{id}`: recurring maintenance task, location, category, interval, start date and last raised period. Admins manage plans; supervisors can read them.
 
 ## Security rules
 
@@ -297,7 +299,7 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['data', 'block', 'category', 'createdAt', 'createdByUid'])
                     && request.resource.data.data is string
                     && request.resource.data.data.size() < 950000
-                    && request.resource.data.data.startsWith('data:image/')
+                    && request.resource.data.data.matches('^data:image/.*')
                     && (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid);
       // Same visibility as the ticket it belongs to: admin/supervisor, a maintainer for that category,
       // the RA for that block, and the person who sent it.
@@ -309,6 +311,26 @@ service cloud.firestore {
       allow update: if (isAdmin() || (isReporter() && resource.data.block in myAssignedBlocks()))
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['block', 'category']);
       allow delete: if isAdmin();
+    }
+
+    // ---------- room inspections (one document per block per semester) ----------
+    match /inspections/{inspectionId} {
+      allow read: if isAdmin() || isSupervisor()
+                  || (isReporter() && resource.data.block in myAssignedBlocks());
+      allow create: if (isAdmin() || (isReporter() && request.resource.data.block in myAssignedBlocks()))
+                    && request.resource.data.inspectorUid == request.auth.uid
+                    && request.resource.data.status == 'draft';
+      allow update: if (isAdmin() || (isReporter() && resource.data.block in myAssignedBlocks()))
+                    && request.resource.data.block == resource.data.block
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['rooms', 'status', 'updatedAt', 'completedAt', 'completedBy']);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- planned maintenance: admins manage plans, supervisors can see them ----------
+    match /maintenancePlans/{planId} {
+      allow read: if isAdmin() || isSupervisor();
+      allow create, update, delete: if isAdmin();
     }
 
     // ---------- admin audit trail (append-only) ----------
@@ -351,6 +373,7 @@ service cloud.firestore {
 - Only team members (admin, supervisor, maintainer, RA) may attach an `originalReportedAt` to a submission, so nobody anonymous or a student can backdate a report.
 - A photo is readable only by whoever may see its ticket (admin, supervisor, the maintainer for that category, the RA for that block, and the person who sent it); anyone may attach one to a report (anonymous reporting has no account) but only an image under ~0.95 MB; an RA or admin may change a photo's `block`/`category` (never its pixels); only an admin may delete one.
 - On a submission, RAs may touch only the review fields; **admin** may additionally move a photo out (`photoId`/`photo`) — that is what "Move existing photos" does.
+- Planned-maintenance plans are readable only by admins and supervisors; only admins can create, edit, or delete them.
 
 ## Roles, in detail
 
@@ -528,7 +551,7 @@ Every build is stamped with an id that is baked into the app, into `sw.js` (so e
 
 ## Security model
 
-Authority lives in `firestore.rules`; the UI only hides things for convenience. The rules were rewritten in this round (see the bullets under [Security rules](#security-rules)) and tests are in `tools/rules-test/` (23 tests; run `npm install && npm test` in that folder — needs Java and the Firebase CLI). **At the time of writing the tests had not been run** (the emulator could not be downloaded), so run them before relying on the rules; you can also try the cases in the Firebase console's *Rules Playground*.
+Authority lives in `firestore.rules`; the UI only hides things for convenience. The rules and their mirror above are tested in `tools/rules-test/` (24 emulator tests; run `npm install && npm test` in that folder — needs Java and the Firebase CLI). The emulator suite passes, but the rules have not been validated against the live Firebase project and still need to be published there; you can also try the cases in the Firebase console's *Rules Playground*.
 
 **Roll-out order matters:** publish the new rules in the Firebase console **before** (or together with) deploying the app. The new app code works with the new rules; old app code still works with them except that *new self sign-ups* from an old page would be refused (they'd try to create an "RA").
 
@@ -575,6 +598,16 @@ See [setup step 9 and 10](#9-add-staff--maintainers-and-supervisors) — in shor
 ## Summary sheets
 
 Admin and supervisor both get a **Summary** button (next to Manage, or on its own for supervisors). It shows a table with one row per location — every residential block and campus facility, even ones with nothing reported — and columns for Pending / In progress / No access / Done / Total, with a 🚩 marker on any row that has an active urgent ticket. The same panel has the CSV export.
+
+## Room inspections and maintenance tools
+
+The floating **Tools** button gives assigned RAs room inspections and room history; admins and supervisors also get the inspection overview, weekly summary, and planned maintenance. RAs can inspect their assigned blocks, while supervisors can review but not edit inspections.
+
+Inspections are stored by block and semester, with room checklist findings, comments, and optional evidence photos. Firestore queues changes while offline and syncs them when connectivity returns; keep the app open until the pending writes finish because the browser cache is memory-only and unsynced changes may be lost after a reload or close. Photos are compressed and stored separately in `photos`; the inspection report exports use the BIUST workbook template.
+
+The overview tracks block/room completion and can export individual reports or a ZIP. Room history combines public ticket history with inspection findings for the selected room. Weekly summaries show reported/fixed/open/overdue work by block and can be copied for WhatsApp or downloaded as Excel.
+
+Admins can create recurring maintenance plans; supervisors can view them. When an admin opens the app, due plans can raise one ticket per period, with missed periods intentionally not backfilled. No server scheduler runs these plans while the app is closed.
 
 ## Exporting data
 

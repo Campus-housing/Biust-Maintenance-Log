@@ -36,16 +36,17 @@ Residential blocks = BPC, 1–6, A–F, Sekgoma 1–4, Fengyue 1–4, Old/New Ma
 **State of the code (this zip):** feature-complete for everything listed in §5, including the latest round — the SharePoint-tracker parity work (new two-tile dashboard, room/common-area handling, quick picks, ageing, speed bands, trends, per-location view, RA coverage, legacy importer). The owner's live site already runs the semester round (seen in a screenshot); the tracker round has not been deployed.
 
 **Verified (in the sandbox, latest round):**
-- `npm run build` ✔ (82 modules, no errors).
-- `npm run lint` ✔ 0 errors; 18 warnings repo-wide (9 of them in `src/`), none triaged.
+- `npm run build` ✔ (111 modules, no errors; the existing large-chunk warning remains).
+- `npm run lint` ✔ 0 errors; 22 warnings repo-wide (13 of them in `src/`), none triaged.
 - **Smoke test** (`tools/smoke-test/`) ✔ 73/73 against *fake* Firebase: the dashboard, desktop top bar, search, status tiles, room autocomplete (no duplicates), blank-room tickets, Summary KPIs/bands/trends/drill-down, semesters, **and the account journey**: Student/Staff tabs, weak/mismatched password rejection, student sign-up (record is role=student with no privileges, verification email requested), student report saved under their uid, wrong-tab sign-in refused both ways, admin creating an RA by invite (no password shared, reset email sent) and a maintainer by temporary password (forced change, policy enforced), admin-triggered reset email, activity log, deactivation (admin can't deactivate self; a deactivated account can't sign in), **common-area suggestions per location, and the WhatsApp import end to end** (parse an Android-format export, review, send with original dates, Accept all, re-import = no duplicates).
-- **Rules tests** (`tools/rules-test/`, 19 tests: no self-promotion, student isolation, RA/maintainer/supervisor scoping, audit log, mail queue) are written and their dependencies load, but **have never been run** — the emulator can't be downloaded in the sandbox. **The rewritten `firestore.rules` is therefore unverified**; run them first.
+- **Rules tests** (`tools/rules-test/`, 24 tests covering accounts, tickets, submissions, photos, maintenance plans, audit log and mail) pass in the Firestore emulator. The rules have not been verified against the live Firebase project; the owner still needs to publish them.
+- **Inspection browser checks**: 26 overview/history/photo checks and 8 planned-maintenance checks pass against fake Firebase.
 - **Importer dry run** on the owner's real tracker: 328 tickets built, 86 closed / 242 open, all Semester 1, 176 empty rows skipped, no unmapped locations, one row flagged (C-502, blank status). **The `--commit` path has never run against Firebase.**
 - **Clean-room check of this exact zip:** fresh extraction → `npm ci` ✔ (the committed lockfile is valid) → build ✔ → lint ✔ → smoke test ✔ 9/9.
 - Earlier rounds (submissions/Inbox, bulk import, charts, theme, toasts) were only hand-reviewed when written, but they are inside the same successful build and the smoke test loads the app that contains them.
 
 **NOT verified:**
-- Anything against the **real Firebase project**: real auth, real Firestore queries, **security rules have never been run** (not even in the emulator). The `in`-query + rule combinations for RAs/maintainers are reasoned, not tested.
+- Anything against the **real Firebase project**: real auth and Firestore queries, whether the current rules are published, and the `in`-query + rule combinations for RAs/maintainers.
 - Whether the latest rules are actually published on the live project. Two rule changes were issued late in the chat and the owner must have republished: (a) the `submissions` collection, (b) supervisor notes (`(isSupervisor() || isOwner()) && …hasOnly(['notes'])`). A supervisor was seen getting "Could not post that note" before (b).
 - Whether this zip has been pushed/deployed. Unknown. The owner also edits `src/firebaseConfig.js` directly on GitHub — **pushing this tree's placeholder over it will blank the site ("Almost there" screen)**. Work from a clone of the real repo.
 
@@ -64,6 +65,7 @@ Residential blocks = BPC, 1–6, A–F, Sekgoma 1–4, Fengyue 1–4, Old/New Ma
 **Platform** — email/password auth with friendly errors + forgot password; identity card (name, role pill, specialty or RA blocks); dark/light toggle (persisted, follows system by default); toasts; installable PWA; public status board; Excel export via SheetJS.
 **Accounts (accounts round)** — Student and Staff tabs on one login screen (wrong tab refused); students self-sign-up, verify email, and get *My reports*; admins create accounts of every role by email invite or temporary password (forced change), send password-reset emails for anyone, deactivate/reactivate, and read an activity log; Account panel (verify email, change password); password policy (8+, letter + number). **Look (visual refresh)** — desktop top bar, page header, colour-coded chips with line icons, card rows; custom room autocomplete (replaced the native datalist after a duplicate-data glitch).
 **WhatsApp import** — Inbox → *Import from WhatsApp* (admin/RA): reads an exported chat (`src/utils/whatsapp.js`, `WhatsAppImport.jsx`) on-device; header-aware, keeps original dates/senders, marks probably-fixed rows, de-duplicates by `sourceKey`, sends to the Inbox; admin *Accept all*. No live WhatsApp link by design. **Common areas** — grouped first in the room box (`areasFor` in `rooms.js`; edit the arrays to taste).
+**Inspections and maintenance tools** — assigned RAs can complete room inspections with optional evidence photos; Firestore queues offline changes in the current app session, so keep the page open until they sync. Admins/supervisors can review semester progress, export room reports, view room history and weekly summaries. Admin-managed recurring plans raise at most one ticket per due period when an admin opens the app (there is no background scheduler).
 
 ## 6. Data model (Firestore)
 
@@ -71,6 +73,7 @@ Residential blocks = BPC, 1–6, A–F, Sekgoma 1–4, Fengyue 1–4, Old/New Ma
 - `users/{uid}`: `email, name, role, specialty? (maintainer), assignedBlocks[] (RA), createdAt, createdBy?`.
 - `publicBoard/{ticketId}`: `code, block, room, category, description, status, urgent, reportedAt, resolvedAt` — written by the client alongside every ticket create/status change/delete.
 - `submissions/{auto}`: ticket-like fields + `rawText?, submittedAt, status (pending|accepted|declined), reviewedBy, reviewedByName, reviewedAt, linkedTicketId`.
+- `maintenancePlans/{id}`: admin-managed recurring work plans; supervisors can read them. Due work creates a ticket once per period when an admin opens the app.
 
 **Semesters** are *computed*, not stored as documents: `SEMESTERS` in `src/utils/constants.js` (id, label, short, start date). Current = latest start ≤ now. `scopeToSemester()` (`helpers.js`) returns tickets created in the semester plus those created earlier that were unresolved when it began (tagged `_carriedFrom`). No migration is ever needed; legacy tickets without `semester` are placed by `reportedAt`; everything before the first start belongs to S1. **Semester 2's start (`2027-02-01`) is a placeholder — confirm with the owner and edit.** Per the owner, all current records are Semester 1, 2026/27.
 
@@ -93,7 +96,7 @@ Residential blocks = BPC, 1–6, A–F, Sekgoma 1–4, Fengyue 1–4, Old/New Ma
 
 ## 8. Known issues and risks (honest list)
 
-- **Rules untested** (emulator tests would be the best single investment).
+- **Rules are emulator-tested but not verified against the live Firebase project**; the owner must publish the updated rules.
 - **Anonymous `submissions` create is open** (shape-validated, 2000-char cap, but no rate limit/App Check) → spam/abuse possible. `publicBoard` writes are allowed to any signed-in user (low sensitivity but tamperable).
 - `npm audit` reports **5 high-severity advisories** (not triaged): `xlsx@0.18.5` — prototype pollution (GHSA-4r6h-8v6p-xvw6) and ReDoS (GHSA-5pgg-2g8v-p4x9), no fix published on npm, and parsing runs client-side on user-supplied files, so prefer SheetJS' own 0.20.x tarball or `exceljs`; plus a transitive chain firebase → @firebase/firestore → @grpc/grpc-js (a Node-side dependency, probably unreachable from the browser bundle — not verified).
 - RAs' Inbox/count queries use `where('block','in', assignedBlocks.slice(0,10))` — Firestore `in` limits apply; a rule/query mismatch would surface as an empty inbox.
@@ -102,13 +105,13 @@ Residential blocks = BPC, 1–6, A–F, Sekgoma 1–4, Fengyue 1–4, Old/New Ma
 - Service worker is cache-first-with-update: after a deploy users may see the old version until a second load. Consider a versioned cache / update prompt.
 - Bundle ≈1.25 MB; code-split (`xlsx` is the big one, lazy-load on export/import).
 - Dates as ISO strings (not Firestore Timestamps); no server-side timestamps → client clock skew can distort resolution times.
-- No automated tests beyond the smoke test; no rules tests; 13 lint warnings.
+- The 24 rules tests and additional inspection browser checks use emulators/fake Firebase; live-project behavior remains unverified. Lint currently reports 22 warnings.
 - README screenshots predate categories/theme/Inbox (regenerate with the smoke harness).
 - Photos are base64 in documents (1 MB ceiling).
 - **Importer `--commit` is untested** against real Firebase (only the dry run is). Try an emulator/throwaway project first.
 - The tracker calls the blocks "Old Sekgoma 1–4"; the app has "Sekgoma 1–4". They are aliased together — **confirm with the owner** there is no separate "New Sekgoma".
 - The tracker itself lists **no RA for Block E**; the RA-coverage panel will show it too. RA names per block are in `docs/block-ra-assignments.md` (RAs must still sign up and be assigned in Manage).
-- **New security rules are untested** (see §4). Roll-out order: publish the rules first/together with the app.
+- **Updated security rules pass the emulator tests** (see §4), but still need to be published in Firebase. Roll-out order: publish the rules first/together with the app.
 - Existing accounts that self-signed-up before the student role exist as "RA" (`reporter`); the owner should set the real students to *Student* in Manage.
 - Sign-up is open to anyone with an email (no BIUST-domain restriction), verification is requested but not enforced, no inactivity logout, no MFA, no App Check — see DOCUMENTATION.md → Security model for the console checklist.
 - Admins can *trigger* password resets but cannot *set* another person's password or revoke their sessions (needs Cloud Functions + Blaze). "New sign-in" alert emails are not built for the same reason; the optional Trigger Email path is wired but `MAIL_ENABLED` is `false`.
@@ -146,7 +149,7 @@ Remaining plan:
 
 ## 11. Prioritised backlog
 - **P0** Live verification (§10); confirm Semester 2 start date.
-- **P1** Run `tools/rules-test` and fix anything it finds; publish the rules. Run the legacy import for real (§9). App Check + a BIUST-email restriction if desired. Rules unit tests (`@firebase/rules-unit-testing` + emulator). Abuse protection for anonymous submissions (Firebase App Check + reCAPTCHA, or a Cloud Function). Replace/upgrade `xlsx`.
+- **P1** Publish the emulator-tested rules and complete the live verification checklist (§10). Run the legacy import for real (§9). App Check + a BIUST-email restriction if desired. Abuse protection for anonymous submissions (Firebase App Check + reCAPTCHA, or a Cloud Function). Replace/upgrade `xlsx`.
 - **P2** "New sign-in" and status-change emails (Blaze + Trigger Email / Functions), admin-set passwords and session revocation via Cloud Functions, inactivity logout, MFA for admin accounts. Analytics depth (owner asked for more): record `resolvedBy`/`resolvedByName` and `firstResponseAt` on tickets → per-maintainer performance, time-to-first-response, reopen rate, weekly trend lines, per-category SLA targets. Notifications (Cloud Functions/"Trigger Email" extension; needs Blaze plan). Firebase Storage for photos. Firebase Hosting/custom domain. Microsoft/Azure AD sign-in gated to `@biust.ac.bw` (needs BIUST ICT; a previous implementation was removed at the owner's request).
 - **P3** Code-splitting, lint cleanup, SW update strategy, Firestore Timestamps, fresh screenshots, explicit "start new semester" admin tooling if automatic rollover ever proves insufficient.
 

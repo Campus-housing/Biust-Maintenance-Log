@@ -1,6 +1,6 @@
 import './inspection.css';
 import { useEffect, useMemo, useState } from 'react';
-import { addDoc, collection, doc, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db, ticketsCol } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -30,14 +30,22 @@ export default function InspectionPanel({ onClose }) {
   const [newRoom, setNewRoom] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [sync, setSync] = useState({ pending: false, cache: false });
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+
+  useEffect(() => {
+    const up = () => setOnline(true); const down = () => setOnline(false);
+    window.addEventListener('online', up); window.addEventListener('offline', down);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, []);
 
   useEffect(() => {
     if (!block) return undefined;
     setLoading(true); setEditing(null); setError('');
     const q = query(collection(db, 'inspections'), where('block', '==', block), where('semesterId', '==', semesterId));
     return onSnapshot(
-      q,
-      (snap) => { const d = snap.docs[0]; setInspection(d ? { id: d.id, ...d.data() } : null); setLoading(false); },
+      q, { includeMetadataChanges: true },
+      (snap) => { const d = snap.docs[0]; setInspection(d ? { id: d.id, ...d.data() } : null); setSync({ pending: snap.metadata.hasPendingWrites, cache: snap.metadata.fromCache }); setLoading(false); },
       (e) => { console.error(e); setError('Could not load this inspection.'); setLoading(false); }
     );
   }, [block, semesterId]);
@@ -49,21 +57,24 @@ export default function InspectionPanel({ onClose }) {
   const ref = inspection ? doc(db, 'inspections', inspection.id) : null;
   const sem = semesterById(semesterId);
 
-  async function start() {
-    setBusy('start'); setError('');
+  // Firestore queues offline writes for this app session. A later server rejection is still reported here.
+  const writeFailed = (what) => (e) => {
+    console.error(e);
+    setError(what + ' could not be saved on the server' + (e && e.code === 'permission-denied' ? ' (not allowed - ask an admin to check your block and the published rules).' : '. Open it again with signal to retry.'));
+  };
+
+  function start() {
+    setError('');
     const now = new Date().toISOString();
-    try {
-      await setDoc(doc(db, 'inspections', inspectionDocId(semesterId, block)), {
-        block, semesterId, semesterLabel: sem.label, status: 'draft', inspectorUid: currentUser.uid, inspectorName: name || currentUser.email,
-        createdAt: now, updatedAt: now, rooms: {},
-      });
-    } catch (e) { console.error(e); setError('Could not start the inspection. Check your connection and try again.'); }
-    setBusy('');
+    setDoc(doc(db, 'inspections', inspectionDocId(semesterId, block)), {
+      block, semesterId, semesterLabel: sem.label, status: 'draft', inspectorUid: currentUser.uid, inspectorName: name || currentUser.email,
+      createdAt: now, updatedAt: now, rooms: {},
+    }).catch(writeFailed('The inspection'));
   }
 
-  async function saveRoom(label, data, goNext) {
+  function saveRoom(label, data, goNext) {
     const now = new Date().toISOString();
-    await updateDoc(ref, { ['rooms.' + roomKey(label)]: { ...data, room: String(label), at: now, by: name || currentUser.email }, updatedAt: now });
+    updateDoc(ref, { ['rooms.' + roomKey(label)]: { ...data, room: String(label), at: now, by: name || currentUser.email }, updatedAt: now }).catch(writeFailed('Room ' + label));
     showToast('Room ' + label + ' saved');
     if (goNext) {
       const rooms = { ...(inspection.rooms || {}), [roomKey(label)]: data };
@@ -74,16 +85,12 @@ export default function InspectionPanel({ onClose }) {
     }
   }
 
-  async function setStatus(status) {
+  function setStatus(status) {
     const now = new Date().toISOString();
-    setBusy('status');
-    try {
-      await updateDoc(ref, status === 'complete'
-        ? { status, completedAt: now, completedBy: { uid: currentUser.uid, name: name || currentUser.email }, updatedAt: now }
-        : { status, completedAt: null, updatedAt: now });
-      showToast(status === 'complete' ? 'Inspection marked complete' : 'Inspection reopened');
-    } catch (e) { console.error(e); setError('Could not change the status. Try again.'); }
-    setBusy('');
+    updateDoc(ref, status === 'complete'
+      ? { status, completedAt: now, completedBy: { uid: currentUser.uid, name: name || currentUser.email }, updatedAt: now }
+      : { status, completedAt: null, updatedAt: now }).catch(writeFailed('The status change'));
+    showToast(status === 'complete' ? 'Inspection marked complete' : 'Inspection reopened');
   }
 
   // One tap: a maintenance ticket per room + category for every finding that doesn't have one yet.
@@ -93,10 +100,10 @@ export default function InspectionPanel({ onClose }) {
     const perCat = {}; groups.forEach((g) => { perCat[g.category] = (perCat[g.category] || 0) + 1; });
     const summary = Object.entries(perCat).map(([c, n]) => n + ' ' + names(c)).join(', ');
     if (!window.confirm('Raise ' + groups.length + (groups.length === 1 ? ' maintenance ticket' : ' maintenance tickets') + ' for ' + pendingIssues + (pendingIssues === 1 ? ' issue' : ' issues') + '?\n\n' + summary + '\n\nOne ticket per room and kind of problem. Issues that already have a ticket are skipped.')) return;
-    setBusy('tickets'); setError('');
+    setError('');
     const inspector = name || currentUser.email;
     const sem = currentSemester().id;
-    const done = {}; let failed = 0;
+    const done = {};
     for (const g of groups) {
       const now = new Date().toISOString();
       const ticket = {
@@ -106,20 +113,13 @@ export default function InspectionPanel({ onClose }) {
         notes: [{ text: 'Raised from the end-of-semester inspection (' + blockText(block) + ', ' + sem + ').', byName: inspector, byRole: 'inspection', at: now, isSystem: true }],
         source: 'inspection', inspectionId: inspection.id,
       };
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        const created = await addDoc(ticketsCol, ticket);
-        setDoc(doc(db, 'publicBoard', created.id), publicMirror(ticket)).catch((e) => console.error('public mirror write failed', e));
-        g.issues.forEach((is) => { done['rooms.' + g.roomKey + '.ticketed.' + issueKey(is.bed, is.id)] = created.id; });
-      } catch (e) { console.error(e); failed++; }
+      const tref = doc(ticketsCol); // the id is made on the phone, so this works with no signal too
+      setDoc(tref, ticket).catch(writeFailed('A ticket for room ' + g.label));
+      setDoc(doc(db, 'publicBoard', tref.id), publicMirror(ticket)).catch((e) => console.error('public mirror write failed', e));
+      g.issues.forEach((is) => { done['rooms.' + g.roomKey + '.ticketed.' + issueKey(is.bed, is.id)] = tref.id; });
     }
-    try {
-      if (Object.keys(done).length) await updateDoc(ref, { ...done, updatedAt: new Date().toISOString() });
-    } catch (e) { console.error('could not record the tickets on the inspection', e); }
-    const made = groups.length - failed;
-    if (made) showToast(made + (made === 1 ? ' ticket raised' : ' tickets raised'));
-    if (failed) setError(failed + ' could not be created. Tap again to retry those.');
-    setBusy('');
+    updateDoc(ref, { ...done, updatedAt: new Date().toISOString() }).catch(writeFailed('The ticket record'));
+    showToast(groups.length + (groups.length === 1 ? ' ticket raised' : ' tickets raised') + (online ? '' : ' (uploads when you have signal)'));
   }
 
   async function download() {
@@ -134,7 +134,7 @@ export default function InspectionPanel({ onClose }) {
       a.href = url; a.download = reportFileName(inspection);
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e) { console.error(e); setError('Could not build the report. Check your connection and try again.'); }
+    } catch (e) { console.error(e); setError(online ? 'Could not build the report. Check your connection and try again.' : "You're offline and the report template isn't saved on this phone yet. Open the app once with signal, then you can download reports offline."); }
     setBusy('');
   }
 
@@ -157,7 +157,7 @@ export default function InspectionPanel({ onClose }) {
           <p className="dim" style={{ fontSize: 13 }}>You have no residence assigned yet. Ask an admin to assign your block in Manage.</p>
         ) : editing != null ? (
           <InspectionRoomForm
-            key={editing} label={editing} initial={rooms[roomKey(editing)]} defaultBeds={defaultBeds(block)} canEdit={canEdit && inspection.status !== 'complete'}
+            key={editing} label={editing} initial={rooms[roomKey(editing)]} defaultBeds={defaultBeds(block)} block={block} uid={currentUser.uid} canEdit={canEdit && inspection.status !== 'complete'}
             position={'Room ' + (list.indexOf(editing) + 1) + ' of ' + list.length + ' · ' + blockText(block)}
             hasNext={list.indexOf(editing) < list.length - 1}
             onSave={(data, next) => saveRoom(editing, data, next)} onBack={() => setEditing(null)}
@@ -181,6 +181,10 @@ export default function InspectionPanel({ onClose }) {
 
             {loading ? (
               <div className="loading-wrap"><div className="spinner"></div></div>
+            ) : !inspection && sync.cache && !online ? (
+              <div className="empty-card" style={{ textAlign: 'left', padding: 16 }}>
+                <p style={{ margin: 0, fontSize: 14 }}>You're offline, and this inspection isn't available in this app session yet. Open it while you have signal first; if you lose signal later, keep this page open until it reconnects.</p>
+              </div>
             ) : !inspection ? (
               <div className="empty-card" style={{ textAlign: 'left', padding: 16 }}>
                 <p style={{ margin: '0 0 10px', fontSize: 14 }}>No inspection yet for <strong>{blockText(block)}</strong> — {sem.label}.</p>
@@ -195,6 +199,9 @@ export default function InspectionPanel({ onClose }) {
                   <span style={{ color: prog.withIssues ? '#E15554' : 'var(--muted)' }}>{prog.withIssues} with issues</span>
                 </div>
                 <div className="insp-bar"><span style={{ width: pct + '%' }}></span></div>
+                <p className={'insp-sync ' + (!online || sync.pending ? 'insp-sync-wait' : 'insp-sync-ok')}>
+                  {!online ? 'Offline - changes are queued in this app session. Keep this page open until it reconnects; reloading may lose unsynced changes.' : sync.pending ? 'Uploading your latest changes...' : 'All saved'}
+                </p>
                 <p className="dim" style={{ fontSize: 11, margin: '0 0 8px' }}>
                   {inspection.status === 'complete' ? '✓ Marked complete' : 'In progress'} · started by {inspection.inspectorName}
                 </p>

@@ -111,7 +111,7 @@ service cloud.firestore {
       allow create: if request.resource.data.keys().hasOnly(['data', 'block', 'category', 'createdAt', 'createdByUid'])
                     && request.resource.data.data is string
                     && request.resource.data.data.size() < 950000
-                    && request.resource.data.data.startsWith('data:image/')
+                    && request.resource.data.data.matches('^data:image/.*')
                     && (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid);
       // Same visibility as the ticket it belongs to: admin/supervisor, a maintainer for that category,
       // the RA for that block, and the person who sent it.
@@ -137,6 +137,12 @@ service cloud.firestore {
                     && request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['rooms', 'status', 'updatedAt', 'completedAt', 'completedBy']);
       allow delete: if isAdmin();
+    }
+
+    // ---------- planned maintenance: admins manage plans, supervisors can see them ----------
+    match /maintenancePlans/{planId} {
+      allow read: if isAdmin() || isSupervisor();
+      allow create, update, delete: if isAdmin();
     }
 
     // ---------- admin audit trail (append-only) ----------
