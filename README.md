@@ -96,6 +96,10 @@ Roles are enforced by Firestore security rules, not just hidden in the UI — a 
 
 BPC · Blocks 1–6 · Blocks A–F · Sekgoma 1–4 · Fengyue 1–4 · Old/New Main Boys/Girls · Student Center · Admin · Engineering Block · Science Block · Primary · Refectory
 
+## Room inspections and maintenance tools
+
+Assigned RAs can record room inspections, including optional evidence photos. Admins and supervisors can review inspection progress, download reports, check a room's history, and prepare weekly summaries. Admins can also set recurring maintenance plans that raise tickets when due.
+
 ## Tech stack
 
 - [React](https://react.dev) + [Vite](https://vite.dev) — component-based, built automatically by GitHub Actions on every push

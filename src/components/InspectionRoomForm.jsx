@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { compressImage, queuePhoto } from '../utils/inspectionPhotos';
+import { usePhotoSrc } from '../utils/photos';
 import { CONDITIONS, ITEM_NOTES, NA, ROOM_ITEMS, SIDE_ITEMS, blankRoom, blankSide, issueKey, normalizeRoom } from '../utils/inspection';
 
 const clone = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
@@ -46,11 +48,24 @@ function ItemRow({ item, value, canEdit, onCond, onNote, ticketed }) {
   );
 }
 
+// A small evidence photo; shows the local copy straight away (even before it has uploaded).
+function Thumb({ id, local, canEdit, onRemove }) {
+  const stored = usePhotoSrc({ photoId: id });
+  const src = local || stored;
+  return (
+    <div className="insp-thumb">
+      {src ? <img src={src} alt="evidence" /> : <span className="dim" style={{ fontSize: 10 }}>…</span>}
+      {canEdit && <button type="button" aria-label="Remove photo" onClick={onRemove}>✕</button>}
+    </div>
+  );
+}
+
 // One room's checklist: the key (once), then the left side and the right side (each with its own furniture), then the shared items.
-export default function InspectionRoomForm({ label, initial, defaultBeds, canEdit, position, hasNext, onSave, onBack }) {
+export default function InspectionRoomForm({ label, initial, defaultBeds, block, uid, canEdit, position, hasNext, onSave, onBack }) {
   const [data, setData] = useState(() => normalizeRoom(clone(initial)) || blankRoom(label, defaultBeds));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [previews, setPreviews] = useState({});
   const two = data.beds === 2 && !!data.b;
 
   const edit = (fn) => setData((d) => { const n = clone(d); fn(n); return n; });
@@ -69,6 +84,23 @@ export default function InspectionRoomForm({ label, initial, defaultBeds, canEdi
       if (!yes && key.c === 'good') d.shared.key = { c: 'unavailable', n: key.n || '' };
       else if (yes && key.c === 'unavailable' && !key.n) d.shared.key = { c: 'good', n: '' };
     });
+  }
+
+  async function addPhotos(e) {
+    const files = [...e.target.files]; e.target.value = '';
+    let count = (data.photos || []).length;
+    for (const f of files) {
+      if (count >= 4) { setError('Up to 4 photos per room.'); break; }
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const url = await compressImage(f);
+        const { id, written } = queuePhoto(url, { block, uid });
+        written.catch((err) => { console.error(err); setError('A photo could not be uploaded to the server. Check your signal and add it again.'); });
+        setPreviews((p) => ({ ...p, [id]: url }));
+        edit((d) => { d.photos = [...(d.photos || []), id]; });
+        count++;
+      } catch (err) { console.error(err); setError("That photo couldn't be read. Try another."); }
+    }
   }
 
   async function save(next) {
@@ -137,6 +169,19 @@ export default function InspectionRoomForm({ label, initial, defaultBeds, canEdi
           <ItemRow key={it.id} item={it} value={data.shared[it.id]} canEdit={canEdit} ticketed={(data.ticketed || {})[issueKey(null, it.id)]}
             onCond={(c) => cond(setShared, it.id, c)} onNote={(n) => setShared(it.id, { n })} />
         ))}
+      </section>
+
+      <section className="insp-section">
+        <h4 className="insp-h">Photos (evidence)</h4>
+        <div className="insp-thumbs">
+          {(data.photos || []).map((id) => <Thumb key={id} id={id} local={previews[id]} canEdit={canEdit} onRemove={() => edit((d) => { d.photos = (d.photos || []).filter((x) => x !== id); })} />)}
+          {canEdit && (data.photos || []).length < 4 && (
+            <label className="insp-addphoto">+ Add photo
+              <input type="file" accept="image/*" capture="environment" multiple hidden onChange={addPhotos} />
+            </label>
+          )}
+        </div>
+        {!(data.photos || []).length && <p className="dim" style={{ fontSize: 11, margin: '6px 0 0' }}>Optional proof of damage. Photos stay in the app (they are not in the Excel report).</p>}
       </section>
 
       <label className="field-label" style={{ display: 'block', marginTop: 12 }}>Anything else about this room? (optional)</label>

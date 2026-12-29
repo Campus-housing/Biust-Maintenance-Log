@@ -2,7 +2,7 @@
 // browser sees a changed file and knows a new version exists.
 const BUILD_ID = '__BUILD_ID__';
 const CACHE_NAME = 'bmf-log-' + BUILD_ID;
-const APP_SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png'];
+const APP_SHELL = ['./', './manifest.json', './icon-192.png', './icon-512.png', './templates/26Block_InspectionSM1.xlsx'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));

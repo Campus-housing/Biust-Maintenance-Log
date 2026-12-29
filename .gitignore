@@ -3,3 +3,11 @@ dist
 dist-test
 .DS_Store
 *.log
+
+# Local / sensitive data and generated test output
+legacy-data/
+dist-smoke/
+tools/smoke-test/out/
+*.service-account.json
+serviceAccount*.json
+tools/rules-test/node_modules/

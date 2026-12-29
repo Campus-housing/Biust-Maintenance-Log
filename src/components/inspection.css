@@ -24,3 +24,25 @@
 .insp-section { margin: 6px 0 14px; padding: 0 0 2px; }
 .insp-h { margin: 16px 0 2px; padding: 6px 10px; font-size: 13px; letter-spacing: .02em; background: var(--border); border-radius: 8px; }
 .insp-tickets { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border: 1px solid #F2A93C88; border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
+.insp-sync { font-size: 11px; margin: 0 0 6px; }
+.insp-sync-ok { color: #4FB477; }
+.insp-sync-wait { color: #F2A93C; }
+.insp-backdrop { position: fixed; inset: 0; z-index: 59; }
+.insp-menu { position: fixed; left: 16px; bottom: 66px; z-index: 61; background: var(--card); border: 1px solid var(--border-soft); border-radius: 14px; padding: 6px; display: flex; flex-direction: column; min-width: 200px; box-shadow: 0 10px 26px rgba(0,0,0,.35); }
+.insp-menu button { text-align: left; background: transparent; border: none; color: var(--text); font-family: inherit; font-size: 14px; padding: 11px 12px; border-radius: 10px; cursor: pointer; }
+.insp-menu button:hover { background: var(--border); }
+.insp-plan { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.insp-plan-form { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin: 6px 0 14px; }
+
+.insp-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.insp-thumb { position: relative; width: 76px; height: 76px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border-soft); display: flex; align-items: center; justify-content: center; background: var(--border); }
+.insp-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.insp-thumb button { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 9999px; border: none; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; cursor: pointer; }
+.insp-addphoto { width: 76px; height: 76px; border-radius: 10px; border: 1px dashed var(--border-soft); display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: var(--muted); cursor: pointer; }
+.insp-bar-mini { height: 6px; background: var(--border); border-radius: 9999px; overflow: hidden; margin-top: 4px; min-width: 60px; }
+.insp-bar-mini > span { display: block; height: 100%; background: #4FB477; }
+.insp-chip { font-size: 10px; padding: 2px 8px; border-radius: 9999px; border: 1px solid var(--border-soft); white-space: nowrap; }
+.insp-chip-none { color: var(--dim); } .insp-chip-progress, .insp-chip-started { color: #F2A93C; border-color: #F2A93C66; } .insp-chip-complete { color: #4FB477; border-color: #4FB47766; }
+.insp-tl { border-left: 2px solid var(--border-soft); margin: 8px 0 14px 6px; padding-left: 12px; }
+.insp-tl > div { margin-bottom: 12px; }
+.insp-ov-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--border); }
