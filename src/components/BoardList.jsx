@@ -86,7 +86,7 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
 
   return (
     <div>
-      <div className="section-tiles" style={sections.length > 2 ? { gridTemplateColumns: '1fr 1fr 1fr' } : undefined}>
+      <div className="section-tiles" style={sections.length > 2 ? { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' } : undefined}>
         {sections.map((s) => (
           <button
             key={s.key} type="button"

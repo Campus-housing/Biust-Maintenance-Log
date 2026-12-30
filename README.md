@@ -43,6 +43,7 @@ It's a React app (Vite build, auto-deployed by GitHub Actions) backed by Firebas
 
 ## What it does
 
+- **Public landing page** — opens directly to the live, read-only status board; anyone can report an issue without signing in. Student login and sign-up stay in the top navigation, with staff sign-in kept out of the public menu.
 - **Anyone can report without an account** — a student submits an issue (or pastes/uploads a whole batch at once) with no login required, so casual one-off reporters never end up cluttering the accounts list. It lands in a review queue rather than going straight onto the board.
 - **RAs review before anything becomes official** — the RA for that block sees submissions waiting for them, can edit any field, then accepts (which creates the real ticket, owned by them) or declines. Admin can do this for any block.
 - **Bulk import** — paste a block of text with one issue per line ("F27 lights not working 071..."), or upload a CSV/Excel file, and it's parsed into an editable list before anything is submitted. Built for exactly the "100 issues at once" scenario the old WhatsApp group produced.

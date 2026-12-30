@@ -5,11 +5,11 @@ import { friendlyAuthError, validatePassword } from '../utils/helpers';
 import ThemeToggle from './ThemeToggle';
 import SubmissionForm from './SubmissionForm';
 
-export default function AuthScreen() {
+export default function AuthScreen({ initialAudience = 'student', initialMode = 'login', onBackToBoard, onAuthenticated }) {
   const { signIn, signUp, forgotPassword, enterPublicMode, authError, setAuthError } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const [audience, setAudience] = useState('student'); // 'student' | 'staff'
-  const [mode, setMode] = useState('login');           // 'login' | 'signup' (students only)
+  const [audience, setAudience] = useState(initialAudience); // 'student' | 'staff'
+  const [mode, setMode] = useState(initialMode);             // 'login' | 'signup' (students only)
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -38,6 +38,7 @@ export default function AuthScreen() {
     try {
       if (isSignup) await signUp(email.trim(), password, name.trim());
       else await signIn(email.trim(), password, audience);
+      if (onAuthenticated) onAuthenticated();
     } catch (e) {
       console.error(e);
       setError(friendlyAuthError(e));
@@ -65,6 +66,16 @@ export default function AuthScreen() {
   return (
     <div className="center-screen" style={{ padding: 24 }}>
       <div style={{ width: '100%', maxWidth: 380 }}>
+        {onBackToBoard && (
+          <button
+            type="button"
+            className="link-btn"
+            style={{ display: 'block', marginBottom: 20, minHeight: 44 }}
+            onClick={() => { enterPublicMode(); onBackToBoard(); }}
+          >
+            ← Back to status board
+          </button>
+        )}
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 12 }}>
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
         </div>
