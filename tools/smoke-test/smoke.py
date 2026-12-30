@@ -22,15 +22,28 @@ try:
         page = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
-        page.evaluate("""() => window.__mockSeed('publicBoard', 'public-1', {
+        page.evaluate("""() => {
+          window.__mockSeed('publicBoard', 'public-1', {
           code: 'BPC-20-TEST', block: 'BPC', room: 'Kitchen', category: 'plumbing',
           description: 'Leaking tap', status: 'in_progress', urgent: false,
           reportedAt: new Date().toISOString(), resolvedAt: null
-        })"""); time.sleep(0.5)
+          }); window.__mockSeed('publicBoard', 'public-2', {
+          code: 'ADM-1-TEST', block: 'Admin', room: 'Reception', category: 'access',
+          description: 'Office door sticks', status: 'pending', urgent: false,
+          reportedAt: new Date().toISOString(), resolvedAt: null
+          }); window.__mockSeed('publicBoard', 'public-3', {
+          code: 'SC-1-TEST', block: 'Student Center', room: 'Hall', category: 'electricity',
+          description: 'Ceiling light flickers', status: 'pending', urgent: false,
+          reportedAt: new Date().toISOString(), resolvedAt: null
+          });
+        }"""); time.sleep(0.5)
         check('logged-out visitors land on the public maintenance page', page.locator('.public-hero').count() == 1 and 'Campus maintenance, in the open.' in page.inner_text('body'))
+        check('landing hero uses the supplied amphitheater photo as its background', '01-amphitheatre.webp' in page.locator('.public-hero-photo').get_attribute('style'))
+        check('landing header uses the supplied BIUST logo', page.locator('.public-brand-logo').get_attribute('src').endswith('03-biust-logo.webp') and page.locator('.public-brand-logo').evaluate('(el) => el.complete && el.naturalWidth > 0'))
         check('landing hero plays its short entrance animation', page.locator('.public-hero-copy').evaluate('(el) => getComputedStyle(el).animationName !== "none"'))
+        check('campus photo entrance respects reduced motion', page.locator('.public-hero-photo').evaluate('(el) => getComputedStyle(el, "::before").animationName !== "none"'))
         page.emulate_media(reduced_motion='reduce')
-        check('reduced-motion preference disables landing entrance', page.locator('.public-hero-copy').evaluate('(el) => getComputedStyle(el).animationName === "none"'))
+        check('reduced-motion preference disables landing entrance', page.locator('.public-hero-copy').evaluate('(el) => getComputedStyle(el).animationName === "none"') and page.locator('.public-hero-photo').evaluate('(el) => getComputedStyle(el, "::before").animationName === "none"'))
         page.emulate_media(reduced_motion='no-preference')
         check('public header offers login and student sign-up', page.locator('.public-nav').inner_text().find('Log in') >= 0 and page.locator('.public-nav').inner_text().find('Sign up') >= 0)
         check('public landing hides the staff sign-in label', 'Staff' not in page.locator('.public-nav').inner_text())
@@ -44,9 +57,33 @@ try:
             fits = page.evaluate('() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".public-nav-actions button")].every((button) => button.getBoundingClientRect().right <= innerWidth)')
             check(f'public landing fits {width}px without horizontal overflow', fits)
         page.set_viewport_size({'width': 390, 'height': 844})
-        check('mobile landing shows the start of the status board', page.locator('.stats-grid').evaluate('(el) => el.getBoundingClientRect().top < innerHeight'))
+        page.evaluate('async () => { await document.fonts.ready; }')
+        page.wait_for_timeout(100)
+        mobile_board_top, mobile_viewport_height = page.locator('.stats-grid').evaluate('(el) => [el.getBoundingClientRect().top, innerHeight]')
+        check('mobile account actions stay on one line', page.evaluate("""() => ['.public-login-btn', '.public-signup-btn'].every((selector) => {
+          const range = document.createRange(); range.selectNodeContents(document.querySelector(selector));
+          return range.getClientRects().length === 1;
+        })"""))
+        check('mobile landing shows the start of the status board', mobile_board_top < mobile_viewport_height - 40)
+        residence_tile = page.locator('.section-tile', has_text='Residences')
+        check('Residences tile uses the supplied residence-road background', '04-residences-road.webp' in residence_tile.get_attribute('style'))
+        residence_tile.click()
+        check('opening Residences shows its supplied courtyard background', '07-residence-courtyard.webp' in page.locator('.section-campus-visuals-residences .section-campus-visual').get_attribute('style'))
+        residence_tile.click()
+        facilities_tile = page.locator('.section-tile', has_text='Campus facilities')
+        facilities_tile.click()
+        facility_visuals = page.locator('.section-campus-visuals-facilities .section-campus-visual')
+        check('opening Campus facilities shows the Admin, Student Center, and aerial photos in order', facility_visuals.count() == 4 and all(name in facility_visuals.nth(i).get_attribute('style') for i, name in enumerate(['02-admin-building.webp', '05-student-centre-ceiling.webp', '06-student-centre-exterior.webp', '08-campus-aerial.webp'])))
+        admin_header = page.locator('.block-group-header', has_text='Admin')
+        center_header = page.locator('.block-group-header', has_text='Student Center')
+        check('Admin location uses the supplied Admin photo background', '02-admin-building.webp' in admin_header.get_attribute('style'))
+        check('Student Center location uses the supplied exterior photo background', '06-student-centre-exterior.webp' in center_header.get_attribute('style'))
+        center_header.click()
+        check('opening Student Center shows the supplied interior-ceiling background', '05-student-centre-ceiling.webp' in page.locator('.location-photo-backdrop').get_attribute('style'))
+        facilities_tile.click()
         page.get_by_role('button', name='Expand all locations and reports').click()
-        check('expand all reveals the public board reports', page.get_by_role('button', name='Collapse all locations and reports').is_visible() and 'Leaking tap' in page.inner_text('body'))
+        time.sleep(0.3)
+        check('expand all reveals the public board reports', page.get_by_role('button', name='Collapse all locations and reports').is_visible() and page.locator('.ticket-card').count() == 3)
         page.get_by_role('button', name='Collapse all locations and reports').click()
         check('collapse all hides the public board reports', page.locator('.ticket-card').count() == 0)
         page.evaluate('window.scrollTo(0, 0)'); time.sleep(0.2)
@@ -54,7 +91,8 @@ try:
         page.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(0.2)
         shot(page, '00-public-landing-desktop.png')
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.locator('.section-tile', has_text='Residences').click(); time.sleep(0.2)
+        page.locator('.section-tile', has_text='Residences').click(); time.sleep(0.3)
+        check('residence reports reopen after collapsing all', page.locator('.block-group-header', has_text='BPC').count() == 1)
         page.locator('.block-group-header', has_text='BPC').click(); time.sleep(0.3)
         public_body = page.inner_text('body')
         check('public board shows the live sanitised maintenance update', 'Leaking tap' in public_body and 'BPC-20-TEST' in public_body)

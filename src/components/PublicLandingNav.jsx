@@ -1,5 +1,6 @@
 import ThemeToggle from './ThemeToggle';
 import { WrenchIcon } from './icons';
+import { campusPhoto } from '../utils/campusPhotos';
 
 export default function PublicLandingNav({ theme, onToggleTheme, onLogin, onSignup, onStaffLogin }) {
   return (
@@ -10,7 +11,13 @@ export default function PublicLandingNav({ theme, onToggleTheme, onLogin, onSign
             <WrenchIcon size={20} stroke={2.2} />
           </button>
           <span className="public-brand-copy">
-            <strong>BIUST</strong>
+            <img
+              className="public-brand-logo"
+              src={campusPhoto('03-biust-logo.webp')}
+              alt="Botswana International University of Science and Technology"
+              width="120"
+              height="62"
+            />
             <small>Maintenance &amp; Facilities</small>
           </span>
         </div>
