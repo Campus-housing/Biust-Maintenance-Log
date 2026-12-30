@@ -84,14 +84,16 @@ export default function AuthScreen({ initialAudience = 'student', initialMode = 
           <p className="dim" style={{ fontSize: 13, margin: 0 }}>{subtitle}</p>
         </div>
 
-        <div className="cat-grid" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 14 }} role="tablist" aria-label="Sign in as">
-          <button type="button" role="tab" aria-selected={audience === 'student'} className={'cat-btn' + (audience === 'student' ? ' cat-btn-active' : '')} onClick={() => switchAudience('student')}>
-            <span className="cat-btn-label">🎓 Student</span>
-          </button>
-          <button type="button" role="tab" aria-selected={audience === 'staff'} className={'cat-btn' + (audience === 'staff' ? ' cat-btn-active' : '')} onClick={() => switchAudience('staff')}>
-            <span className="cat-btn-label">🛠️ Staff</span>
-          </button>
-        </div>
+        {!onBackToBoard && (
+          <div className="cat-grid" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 14 }} role="tablist" aria-label="Sign in as">
+            <button type="button" role="tab" aria-selected={audience === 'student'} className={'cat-btn' + (audience === 'student' ? ' cat-btn-active' : '')} onClick={() => switchAudience('student')}>
+              <span className="cat-btn-label">🎓 Student</span>
+            </button>
+            <button type="button" role="tab" aria-selected={audience === 'staff'} className={'cat-btn' + (audience === 'staff' ? ' cat-btn-active' : '')} onClick={() => switchAudience('staff')}>
+              <span className="cat-btn-label">🛠️ Staff</span>
+            </button>
+          </div>
+        )}
 
         <div className="auth-card">
           {isSignup && (

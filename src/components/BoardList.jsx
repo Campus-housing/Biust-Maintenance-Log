@@ -83,9 +83,31 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
     if (next.has(key)) next.delete(key); else next.add(key);
     return next;
   });
+  const allExpanded = sections.every((section) => openSections.has(section.key))
+    && [...byBlock.keys()].every((block) => openLocations.has(block));
+  const toggleAll = () => {
+    if (allExpanded) {
+      setOpenSections(new Set());
+      setOpenLocations(new Set());
+      return;
+    }
+    setOpenSections(new Set(sections.map((section) => section.key)));
+    setOpenLocations(new Set(byBlock.keys()));
+  };
 
   return (
     <div>
+      <div className="board-control-row">
+        <button
+          type="button"
+          className="expand-board-btn"
+          aria-label={allExpanded ? 'Collapse all locations and reports' : 'Expand all locations and reports'}
+          aria-pressed={allExpanded}
+          onClick={toggleAll}
+        >
+          {allExpanded ? 'Collapse all' : 'Expand all'}
+        </button>
+      </div>
       <div className="section-tiles" style={sections.length > 2 ? { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' } : undefined}>
         {sections.map((s) => (
           <button
