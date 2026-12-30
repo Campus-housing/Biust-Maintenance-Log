@@ -60,6 +60,7 @@ export function AuthProvider({ children }) {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setCurrentUser(null); setRole(null); setMustChangePassword(false); setEmailVerified(false);
+        setPublicMode(true);
         setInitializing(false);
         return;
       }

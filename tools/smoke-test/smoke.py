@@ -22,6 +22,49 @@ try:
         page = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
+        page.evaluate("""() => window.__mockSeed('publicBoard', 'public-1', {
+          code: 'BPC-20-TEST', block: 'BPC', room: 'Kitchen', category: 'plumbing',
+          description: 'Leaking tap', status: 'in_progress', urgent: false,
+          reportedAt: new Date().toISOString(), resolvedAt: null
+        })"""); time.sleep(0.5)
+        check('logged-out visitors land on the public maintenance page', page.locator('.public-hero').count() == 1 and 'Campus maintenance, in the open.' in page.inner_text('body'))
+        check('public header offers login and student sign-up', page.locator('.public-nav').inner_text().find('Log in') >= 0 and page.locator('.public-nav').inner_text().find('Sign up') >= 0)
+        check('public landing does not display a staff login button', page.get_by_role('button', name='Staff login').count() == 0)
+        check('public report action opens the no-login submission form', page.get_by_role('button', name='Report an issue').first.is_visible())
+        page.locator('.public-nav-actions .badge-btn').click()
+        check('public landing theme toggle switches to dark mode', page.evaluate("() => document.documentElement.dataset.theme") == 'dark')
+        page.locator('.public-nav-actions .badge-btn').click()
+        check('public landing theme toggle returns to light mode', page.evaluate("() => document.documentElement.dataset.theme") == 'light')
+        for width, height in [(320, 780), (390, 844), (768, 1024), (1024, 768), (1440, 900)]:
+            page.set_viewport_size({'width': width, 'height': height})
+            fits = page.evaluate('() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll(".public-nav-actions button")].every((button) => button.getBoundingClientRect().right <= innerWidth)')
+            check(f'public landing fits {width}px without horizontal overflow', fits)
+        page.set_viewport_size({'width': 390, 'height': 844})
+        check('mobile landing shows the start of the status board', page.locator('.stats-grid').evaluate('(el) => el.getBoundingClientRect().top < innerHeight'))
+        shot(page, '00-public-landing-mobile.png')
+        page.set_viewport_size({'width': 1440, 'height': 900}); time.sleep(0.2)
+        shot(page, '00-public-landing-desktop.png')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.locator('.section-tile', has_text='Residences').click(); time.sleep(0.2)
+        page.locator('.block-group-header', has_text='BPC').click(); time.sleep(0.3)
+        public_body = page.inner_text('body')
+        check('public board shows the live sanitised maintenance update', 'Leaking tap' in public_body and 'BPC-20-TEST' in public_body)
+        check('public board does not expose reporter contact data', 'reporter@example.test' not in public_body and '71441150' not in public_body)
+        page.get_by_role('button', name='Report an issue').first.click(); time.sleep(0.3)
+        check('no-login report form remains available from the landing page', 'No login needed' in page.locator('.modal-card').inner_text())
+        page.locator('.modal-card .icon-btn').click()
+        page.locator('.public-nav').get_by_role('button', name='Log in').click(); time.sleep(0.2)
+        check('public login opens student sign-in', 'Student sign in' in page.inner_text('body'))
+        page.get_by_role('button', name='Back to status board').click()
+        page.locator('.public-nav').get_by_role('button', name='Sign up').click(); time.sleep(0.2)
+        check('public sign-up opens the student account form', 'Create a student account' in page.inner_text('body') and page.locator('input[autocomplete="name"]').count() == 1)
+        page.get_by_role('button', name='Back to status board').click()
+        for _ in range(5):
+            page.locator('.public-brand').click(delay=50)
+        time.sleep(0.2)
+        check('five quick brand-mark clicks reveal staff sign-in', 'Staff sign in' in page.inner_text('body') and page.locator('[role="tab"][aria-selected="true"]').inner_text().find('Staff') >= 0)
+        check('revealed staff sign-in does not offer student self-sign-up', 'Create a student account' not in page.locator('.auth-card').inner_text())
+        page.get_by_role('button', name='Back to status board').click(); time.sleep(0.2)
         page.evaluate("""() => {
           const T = (code, block, room, cat, desc, status, rep, res, extra={}) => ({ code, block, room, category: cat, description: desc, reportedBy: 'Test', contact: '', urgent: false, photo: null, status, reportedAt: rep, resolvedAt: res, reportedByUid: 'u', notes: [], ...extra });
           window.__mockSeed('users', 'admin', { email: 'a@x', name: 'Admin Test', role: 'admin' });
@@ -198,12 +241,15 @@ S23 fan hae bereke""".encode()
         a.on('pageerror', lambda e: errors.append(str(e)))
         a.on('dialog', lambda dlg: dlg.accept())
         a.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
+        a.locator('.public-nav').get_by_role('button', name='Log in').click(); time.sleep(0.2)
         a.evaluate("""() => {
           window.__mockAuth.register('admin@x.com', 'Adm1n-Pass1', 'admin');
           window.__mockSeed('users', 'admin', { email: 'admin@x.com', name: 'Admin Test', role: 'admin' });
         }""")
         def body(): return a.inner_text('body')
         def login(audience, email, pw):
+            if a.locator('.public-nav').count():
+                a.locator('.public-nav').get_by_role('button', name='Log in').click(); time.sleep(0.2)
             a.locator('[role=tab]', has_text=audience).click(); time.sleep(0.15)
             a.fill('input[placeholder="Email"]', email); a.fill('input[placeholder="Password"]', pw)
             a.locator('.auth-card .submit-btn').click(); time.sleep(0.9)
