@@ -26,6 +26,7 @@ import TopBar from './components/TopBar';
 import PageHeader from './components/PageHeader';
 import AttentionList from './components/AttentionList';
 import PublicLandingNav from './components/PublicLandingNav';
+import { campusPhoto } from './utils/campusPhotos';
 import { currentSemester, scopeToSemester } from './utils/helpers';
 import { SEMESTERS } from './utils/constants';
 
@@ -104,20 +105,21 @@ export default function App() {
                   <button type="button" className="public-report-btn" onClick={() => setFormOpen(true)}>Report an issue</button>
                   <a className="public-board-link" href="#status-board">View the status board <span aria-hidden="true">↓</span></a>
                 </div>
-              </div>
-              <div className="public-flow-card" role="group" aria-label="How maintenance reports are tracked">
-                <div className="public-flow-top">
-                  <span className="public-flow-mark" aria-hidden="true">BIUST</span>
-                  <span className={'public-live' + (loading || error ? ' public-live-wait' : '')}>
-                    <span aria-hidden="true"></span>{error ? 'Board reconnecting' : loading ? 'Connecting to live board' : 'Live status board'}
-                  </span>
-                </div>
-                <p className="public-flow-title">From report to repair</p>
-                <div className="public-flow-steps">
+                <div className="public-flow-steps" role="group" aria-label="How maintenance reports are tracked">
                   <div className="public-flow-step"><span>01</span><strong>Send the issue</strong><small>No account needed</small></div>
                   <div className="public-flow-step"><span>02</span><strong>Team reviews it</strong><small>Reports go to the right people</small></div>
                   <div className="public-flow-step"><span>03</span><strong>Check for updates</strong><small>Progress appears on this board</small></div>
                 </div>
+              </div>
+              <div
+                className="public-hero-photo"
+                role="img"
+                aria-label="BIUST amphitheater at dusk"
+                style={{ '--hero-image': `url("${campusPhoto('01-amphitheatre.webp')}")` }}
+              >
+                <span className={'public-live' + (loading || error ? ' public-live-wait' : '')}>
+                  <span aria-hidden="true"></span>{error ? 'Board reconnecting' : loading ? 'Connecting to live board' : 'Live status board'}
+                </span>
               </div>
             </section>
             <div className="public-board-heading" id="status-board">

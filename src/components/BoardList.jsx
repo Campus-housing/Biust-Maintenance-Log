@@ -3,8 +3,13 @@ import { BLOCKS, RESIDENTIAL_BLOCKS, FACILITIES_GROUP } from '../utils/constants
 import { isArchived, ticketMatchesSearch, blockLabel } from '../utils/helpers';
 import TicketCard from './TicketCard';
 import { ChevronRightIcon, FlagIcon, HomeIcon, LandmarkIcon, PinIcon } from './icons';
+import { campusPhoto, campusPhotoBackground } from '../utils/campusPhotos';
 
 const FACILITY_NAMES = FACILITIES_GROUP ? FACILITIES_GROUP.options : [];
+const LOCATION_PHOTOS = {
+  Admin: '02-admin-building.webp',
+  'Student Center': '06-student-centre-exterior.webp',
+};
 
 export default function BoardList({ tickets, loading, search, filterStatus, filterCategory, filterUrgent, filterAssign = 'all', meUid = '', onOpen, onOpenPhoto }) {
   const [openSections, setOpenSections] = useState(() => new Set());
@@ -112,7 +117,8 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
         {sections.map((s) => (
           <button
             key={s.key} type="button"
-            className={'section-tile' + (openSections.has(s.key) ? ' section-tile-active' : '')}
+            className={'section-tile' + (openSections.has(s.key) ? ' section-tile-active' : '') + (s.key === 'residences' ? ' section-tile-photo' : '')}
+            style={s.key === 'residences' ? campusPhotoBackground('04-residences-road.webp', 0.74) : undefined}
             onClick={() => flip(setOpenSections, s.key)}
             aria-expanded={openSections.has(s.key)}
           >
@@ -131,23 +137,61 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
       {sections.filter((s) => openSections.has(s.key)).map((s) => (
         <div key={s.key} className="section-panel">
           <div className="section-panel-label">{s.label}</div>
+          <div className={'section-campus-visuals section-campus-visuals-' + s.key}>
+            {(s.key === 'residences'
+              ? [
+                  ['07-residence-courtyard.webp', 'BIUST student residences around a campus courtyard'],
+                ]
+              : [
+                  ['02-admin-building.webp', 'BIUST administration building and tower'],
+                  ['05-student-centre-ceiling.webp', 'Interior ceiling of the BIUST Student Center'],
+                  ['06-student-centre-exterior.webp', 'Exterior side of the BIUST Student Center'],
+                  ['08-campus-aerial.webp', 'Aerial view of the BIUST campus and surrounding landscape'],
+                ]
+            ).map(([fileName, alt]) => (
+              <div
+                key={fileName}
+                className="section-campus-visual"
+                role="img"
+                aria-label={alt}
+                style={{ backgroundImage: `url("${campusPhoto(fileName)}")` }}
+              />
+            ))}
+          </div>
           {s.withReports.length === 0 && <div className="empty-card" style={{ padding: 14 }}>No reports here.</div>}
           {s.withReports.map((block) => {
             const group = byBlock.get(block);
             const open = openLocations.has(block);
             const urgentInGroup = group.some((t) => t.urgent && t.status !== 'done');
+            const locationPhoto = LOCATION_PHOTOS[block];
             return (
               <div key={block} className="block-group">
-                <button type="button" className="block-group-header" onClick={() => flip(setOpenLocations, block)} aria-expanded={open}>
+                <button
+                  type="button"
+                  className={'block-group-header' + (locationPhoto ? ' block-group-header-photo' : '')}
+                  style={locationPhoto ? campusPhotoBackground(locationPhoto, 0.8) : undefined}
+                  onClick={() => flip(setOpenLocations, block)}
+                  aria-expanded={open}
+                >
                   <span className="block-group-title">{urgentInGroup && <FlagIcon size={14} style={{ color: '#E15554', marginRight: 7 }} />}{blockLabel(block)}</span>
                   <span className="block-group-count">{group.length}</span>
                   <ChevronRightIcon size={16} className={'chev' + (open ? ' chev-open' : '')} />
                 </button>
                 {open && (
-                  <div className="block-group-body">
-                    {group.map((t) => (
-                      <TicketCard key={t.id} ticket={t} onOpen={onOpen} onOpenPhoto={onOpenPhoto} />
-                    ))}
+                  <div className={'block-group-body' + (block === 'Student Center' ? ' block-group-body-photo' : '')}>
+                    {block === 'Student Center' && (
+                      <div
+                        className="location-photo-backdrop"
+                        role="img"
+                        aria-label="The colorful interior ceiling of the BIUST Student Center"
+                        style={{ backgroundImage: `url("${campusPhoto('05-student-centre-ceiling.webp')}")` }}
+                      />
+                    )}
+                    <div className="location-ticket-list">
+                      {group.map((t) => (
+                        <TicketCard key={t.id} ticket={t} onOpen={onOpen} onOpenPhoto={onOpenPhoto} />
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
