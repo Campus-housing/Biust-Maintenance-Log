@@ -43,7 +43,7 @@ It's a React app (Vite build, auto-deployed by GitHub Actions) backed by Firebas
 
 ## What it does
 
-- **Public landing page** — opens directly to the live, read-only status board; anyone can report an issue without signing in. Student login and sign-up stay in the top navigation, with staff sign-in kept out of the public menu.
+- **Public landing page** — opens directly to the live, read-only status board; anyone can report an issue without signing in. Student login and sign-up stay in the top navigation. Staff sign-in is not shown as a public tab; the yellow wrench button opens it directly.
 - **Anyone can report without an account** — a student submits an issue (or pastes/uploads a whole batch at once) with no login required, so casual one-off reporters never end up cluttering the accounts list. It lands in a review queue rather than going straight onto the board.
 - **RAs review before anything becomes official** — the RA for that block sees submissions waiting for them, can edit any field, then accepts (which creates the real ticket, owned by them) or declines. Admin can do this for any block.
 - **Bulk import** — paste a block of text with one issue per line ("F27 lights not working 071..."), or upload a CSV/Excel file, and it's parsed into an editable list before anything is submitted. Built for exactly the "100 issues at once" scenario the old WhatsApp group produced.
@@ -57,7 +57,8 @@ It's a React app (Vite build, auto-deployed by GitHub Actions) backed by Firebas
 - Tickets auto-archive out of the main view 7 days after being marked Done, so the active list stays short.
 - **Semesters** — the board is scoped to a semester (selector on the board). Open tickets from an earlier semester carry over into the next one automatically and are tagged "↪ from S1 26/27"; past semesters stay viewable.
 - **Resolution-time analytics** — average and median time to fix, percent fixed within 48h, averages by category and location, and the longest-waiting open tickets, all in the Summary panel (admin + supervisor).
-- **A dashboard that opens as two tiles** — *Residences* and *Campus facilities*. Tap one to see its places with report counts (urgent ones flagged); tap a place to see its reports. Searching opens whatever matches automatically; the status tiles (Pending, In progress, …) are tappable filters.
+- **A dashboard that opens as two tiles** — *Residences* and *Campus facilities*. Tap one to see its places with report counts (urgent ones flagged); tap a place to see its reports. Use **Expand all** to open the currently filtered locations and reports at once. Searching opens whatever matches automatically; the status tiles (Pending, In progress, …) are tappable filters.
+- **Subtle motion, with a quiet option** — the public landing hero settles in on load, and interactive board cards respond to hover and press. The animations switch off when reduced motion is requested.
 - **Built to replace the SharePoint tracker, feature for feature** — room autocomplete from the tracker's own per-block lists (and blank/common-area rooms), one-tap common-issue wording, live "open 24d" ageing on every open ticket, speed bands, monthly trends, a per-location view with that location's RA, and an RA-coverage panel for admins. See `docs/TRACKER-PARITY.md`.
 - **Import the old tracker** with a dry-run-first script (`tools/import-legacy/`) that keeps the original dates, statuses and `C-###` ids.
 - **Separate student and staff sign-in.** The login screen has a *Student* tab (anyone can create an account) and a *Staff* tab (admins, supervisors, maintainers and RAs — accounts are created by an admin, who can invite people by email so no password is ever shared). Signing in on the wrong tab is refused.
