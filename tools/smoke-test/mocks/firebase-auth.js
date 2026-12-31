@@ -33,6 +33,7 @@ export async function reauthenticateWithCredential(u, cred) {
   if (!accounts[u.email] || accounts[u.email].pw !== cred.pw) throw err('auth/invalid-credential');
 }
 window.__mockAuth = {
+  signedOut() { return !states['[DEFAULT]']; },
   setUser(u) { states['[DEFAULT]'] = u ? { emailVerified: false, reload: async () => {}, ...u } : null; notify('[DEFAULT]'); },
   register(email, pw, uid) { accounts[email] = { uid: uid || 'u:' + email, pw }; },
   log,

@@ -1,3 +1,5 @@
+import ReportDialog from './ReportDialog';
+import { CameraIcon, CategoryIcon, FlagIcon } from './icons';
 import { useRef, useState } from 'react';
 import { addDoc } from 'firebase/firestore';
 import { submissionsCol } from '../firebase';
@@ -145,30 +147,27 @@ export default function SubmissionForm({ onClose, student }) {
 
   if (done > 0) {
     return (
-      <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-        <div className="modal-card">
+      <ReportDialog onClose={onClose}>
           <div className="modal-header">
             <h2 className="display">Thanks!</h2>
-            <button type="button" className="icon-btn" onClick={onClose}>✕</button>
+            <button type="button" className="icon-btn" aria-label="Close report" onClick={onClose}>✕</button>
           </div>
           <p style={{ fontSize: 14, lineHeight: 1.5 }}>
-            {done === 1 ? 'Your report has' : done + ' reports have'} been sent to the RA for that block to review. No account needed on your end.
+            {done === 1 ? 'Your report has' : done + ' reports have'} been sent for review. {student ? 'Follow the review in My reports.' : 'After approval, search the status board by location or room.'}
           </p>
           <button type="button" className="submit-btn" onClick={onClose}>Done</button>
-        </div>
-      </div>
+        </ReportDialog>
     );
   }
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-card">
+    <ReportDialog onClose={onClose}>
         <div className="modal-header">
           <h2 className="display">Report an issue</h2>
-          <button type="button" className="icon-btn" onClick={onClose}>✕</button>
+          <button type="button" className="icon-btn" aria-label="Close report" onClick={onClose}>✕</button>
         </div>
         <p className="dim" style={{ fontSize: 12, marginTop: -8, marginBottom: 14 }}>
-          {student ? 'Sent under your account — you can follow its progress under My reports.' : "No login needed — this goes to the RA for that block to review before it's actioned."}
+          {student ? 'Sent under your account — you can follow its progress under My reports.' : "No login needed. A resident assistant or administrator will review your report."}
         </p>
 
         <div className="cat-grid" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 14 }}>
@@ -184,8 +183,8 @@ export default function SubmissionForm({ onClose, student }) {
           <>
             <div className="form-grid-2">
               <div>
-                <label className="field-label">Location</label>
-                <select className="input" value={block} onChange={(e) => setBlock(e.target.value)}>
+                <label htmlFor="report-location" className="field-label">Location</label>
+                <select className="input" value={block} id="report-location" onChange={(e) => setBlock(e.target.value)}>
                   {BLOCK_GROUPS.map((g) => (
                     <optgroup key={g.label} label={g.label}>
                       {g.options.map((b) => <option key={b} value={b}>{b}</option>)}
@@ -201,29 +200,29 @@ export default function SubmissionForm({ onClose, student }) {
               <div className="cat-grid">
                 {CATEGORIES.map((c) => (
                   <button
-                    type="button" key={c.id}
+                    type="button" key={c.id} aria-pressed={category === c.id}
                     className={'cat-btn' + (category === c.id ? ' cat-btn-active' : '')}
                     onClick={() => setCategory(c.id)}
                   >
-                    <span>{c.icon}</span>
+                    <CategoryIcon id={c.id} size={20} />
                     <span className="cat-btn-label">{c.label.split('/')[0]}</span>
                   </button>
                 ))}
               </div>
             </div>
             <div>
-              <label className="field-label">What's wrong?</label>
+              <label htmlFor="report-description" className="field-label">What's wrong?</label>
               <IssueChips category={category} onPick={(t) => setDescription((d) => (!d.trim() ? t : d.includes(t) ? d : d.replace(/[;\s]+$/, '') + '; ' + t))} />
-              <textarea className="input" rows={2} placeholder="e.g. sockets not working" value={description} onChange={(e) => setDescription(e.target.value)} style={{ marginBottom: 12 }} />
+              <textarea className="input" rows={2} placeholder="e.g. sockets not working" id="report-description" value={description} onChange={(e) => setDescription(e.target.value)} style={{ marginBottom: 12 }} />
             </div>
             <div className="form-grid-2">
               <div>
-                <label className="field-label">Your name (optional)</label>
-                <input className="input" placeholder="Name" value={reportedBy} onChange={(e) => setReportedBy(e.target.value)} />
+                <label htmlFor="report-name" className="field-label">Your name (optional)</label>
+                <input className="input" placeholder="Name" id="report-name" value={reportedBy} onChange={(e) => setReportedBy(e.target.value)} />
               </div>
               <div>
-                <label className="field-label">Contact (optional)</label>
-                <input className="input" placeholder="Phone" value={contact} onChange={(e) => setContact(e.target.value)} />
+                <label htmlFor="report-phone" className="field-label">Contact (optional)</label>
+                <input className="input" placeholder="Phone" id="report-phone" value={contact} onChange={(e) => setContact(e.target.value)} />
               </div>
             </div>
             <div className="form-row-flex">
@@ -237,14 +236,14 @@ export default function SubmissionForm({ onClose, student }) {
                   <button type="button" className="photo-remove" onClick={() => setPhoto(null)}>&times;</button>
                 </div>
               ) : (
-                <button type="button" className="photo-add-btn" onClick={() => fileInputRef.current?.click()}>📷 Add photo (optional)</button>
+                <button type="button" className="photo-add-btn" onClick={() => fileInputRef.current?.click()}><CameraIcon /> Add photo (optional)</button>
               )}
               <button type="button" className={'urgent-btn' + (urgent ? ' urgent-btn-active' : '')} onClick={() => setUrgent((u) => !u)}>
-                🚩 Urgent
+                <FlagIcon /> Urgent
               </button>
             </div>
             <SimilarWarning block={block} room={room} category={category} />
-            {error && <p className="form-error">{error}</p>}
+            {error && <p role="alert" className="form-error">{error}</p>}
             <button type="button" className="submit-btn" disabled={saving} onClick={submitSingle}>
               {saving ? 'Sending...' : 'Send for review'}
             </button>
@@ -300,7 +299,7 @@ export default function SubmissionForm({ onClose, student }) {
                     <input className="input" placeholder="Phone" style={{ marginBottom: 8 }} value={d.contact || ''} onChange={(e) => updateDraft(i, { contact: e.target.value })} />
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <select className="input" style={{ width: 'auto', flex: 1 }} value={d.category} onChange={(e) => updateDraft(i, { category: e.target.value })}>
-                        {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
+                        {CATEGORIES.map((c) => <option key={c.id} aria-pressed={category === c.id} value={c.id}>{c.icon} {c.label}</option>)}
                       </select>
                       <button
                         type="button" className={'urgent-btn' + (d.urgent ? ' urgent-btn-active' : '')}
@@ -314,7 +313,7 @@ export default function SubmissionForm({ onClose, student }) {
                   <p className="dim" style={{ fontSize: 13 }}>Nothing left to submit.</p>
                 ) : (
                   <>
-                    {error && <p className="form-error">{error}</p>}
+                    {error && <p role="alert" className="form-error">{error}</p>}
                     <button type="button" className="submit-btn" disabled={saving} onClick={submitAllDrafts}>
                       {saving ? 'Sending...' : `Send ${drafts.length} report${drafts.length === 1 ? '' : 's'} for review`}
                     </button>
@@ -327,7 +326,6 @@ export default function SubmissionForm({ onClose, student }) {
             )}
           </>
         )}
-      </div>
-    </div>
+      </ReportDialog>
   );
 }

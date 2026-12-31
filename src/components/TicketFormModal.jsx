@@ -1,3 +1,5 @@
+import ReportDialog from './ReportDialog';
+import { CameraIcon, CategoryIcon, FlagIcon } from './icons';
 import { useEffect, useRef, useState } from 'react';
 import { addDoc, doc, setDoc } from 'firebase/firestore';
 import { ticketsCol, db } from '../firebase';
@@ -101,15 +103,14 @@ export default function TicketFormModal({ onClose }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-card">
+    <ReportDialog onClose={onClose}>
         <div className="modal-header">
           <h2 className="display">Report an issue</h2>
-          <button type="button" className="icon-btn" onClick={onClose}>✕</button>
+          <button type="button" className="icon-btn" aria-label="Close report" onClick={onClose}>✕</button>
         </div>
 
         {groups.length === 0 ? (
-          <p className="form-error">You're not set up as an RA for any block yet, so there's nowhere for you to report a residential issue. Ask your admin to assign you, or report a campus facility issue instead once one is available.</p>
+          <p role="alert" className="form-error">You're not set up as an RA for any block yet, so there's nowhere for you to report a residential issue. Ask your admin to assign you, or report a campus facility issue instead once one is available.</p>
         ) : (
           <>
             <div className="form-grid-2">
@@ -136,7 +137,7 @@ export default function TicketFormModal({ onClose }) {
                     className={'cat-btn' + (category === c.id ? ' cat-btn-active' : '')}
                     onClick={() => setCategory(c.id)}
                   >
-                    <span>{c.icon}</span>
+                    <CategoryIcon id={c.id} size={20} />
                     <span className="cat-btn-label">{c.label.split('/')[0]}</span>
                   </button>
                 ))}
@@ -171,21 +172,20 @@ export default function TicketFormModal({ onClose }) {
                   <button type="button" className="photo-remove" onClick={() => setPhoto(null)}>&times;</button>
                 </div>
               ) : (
-                <button type="button" className="photo-add-btn" onClick={() => fileInputRef.current?.click()}>📷 Add photo (optional)</button>
+                <button type="button" className="photo-add-btn" onClick={() => fileInputRef.current?.click()}><CameraIcon /> Add photo (optional)</button>
               )}
               <button type="button" className={'urgent-btn' + (urgent ? ' urgent-btn-active' : '')} onClick={() => setUrgent((u) => !u)}>
-                🚩 Urgent
+                <FlagIcon /> Urgent
               </button>
             </div>
 
             <SimilarWarning block={block} room={room} category={category} />
-            {error && <p className="form-error">{error}</p>}
+            {error && <p role="alert" className="form-error">{error}</p>}
             <button type="button" className="submit-btn" disabled={saving} onClick={submit}>
               {saving ? 'Saving...' : 'Submit ticket'}
             </button>
           </>
         )}
-      </div>
-    </div>
+      </ReportDialog>
   );
 }

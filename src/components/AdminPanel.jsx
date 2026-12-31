@@ -1,3 +1,5 @@
+import { portals, publicOrigin } from '../utils/portals';
+import { InboxIcon, KeyIcon } from './icons';
 import { useEffect, useState } from 'react';
 import { doc, setDoc, updateDoc, getDocs, query, orderBy, limit } from 'firebase/firestore';
 import { createUserWithEmailAndPassword, updateProfile, signOut, sendPasswordResetEmail } from 'firebase/auth';
@@ -11,8 +13,7 @@ import { migratePhotos } from '../utils/photos';
 import { downloadFullBackup } from '../utils/backupDownload';
 
 const ROLE_LABEL_MAP = Object.fromEntries(ROLE_OPTIONS.map((r) => [r.id, r.label]));
-const ROLE_ICON = { student: '🎓', reporter: '🏠', maintainer: '🔧', supervisor: '👁️', admin: '🛡️' };
-const LOGIN_URL = 'https://yunghit.github.io/Biust-Maintenance-Log/';
+const loginUrl = (role) => new URL(portals[role].path, role === 'admin' ? window.location.origin : publicOrigin).href;
 
 function roleBlurb(role, specialty) {
   if (role === 'maintainer') {
@@ -32,7 +33,7 @@ function roleLabelFor(role, specialty) {
 function buildTempMessage(name, email, password, role, specialty) {
   return (
     'Hi ' + name + ", you've been added to the BIUST Maintenance & Facilities Log as: " + roleLabelFor(role, specialty) + '.\n' +
-    'Sign in (use the ' + (role === 'student' ? 'Student' : 'Staff') + ' tab): ' + LOGIN_URL + '\n' +
+    'Sign in here ' + loginUrl(role) + '\n' +
     'Email: ' + email + '\n' +
     'Temporary password: ' + password + '\n' +
     roleBlurb(role, specialty) + '\n' +
@@ -43,7 +44,7 @@ function buildInviteMessage(name, email, role, specialty) {
   return (
     'Hi ' + name + ", you've been added to the BIUST Maintenance & Facilities Log as: " + roleLabelFor(role, specialty) + '.\n' +
     "We've emailed " + email + ' a link to choose your password — check your inbox (and spam).\n' +
-    'Then sign in (use the ' + (role === 'student' ? 'Student' : 'Staff') + ' tab): ' + LOGIN_URL + '\n' +
+    'Then sign in here ' + loginUrl(role) + '\n' +
     roleBlurb(role, specialty)
   );
 }
@@ -81,7 +82,7 @@ function UserRow({ u, isSelf, isEditing, onToggleEdit, onSave, onResetPassword, 
 
   return (
     <div className="user-row-wrap" style={disabled ? { opacity: 0.65 } : undefined}>
-      <button type="button" className="user-row" onClick={() => onToggleEdit(u.id)}>
+      <button type="button" className="user-row" aria-expanded={isEditing} onClick={() => onToggleEdit(u.id)}>
         <span>{u.name || u.email}<br /><span className="dim" style={{ fontSize: 11 }}>{u.email}{extra ? ' · ' + extra : ''}{disabled ? ' · deactivated' : ''}{u.mustChangePassword ? ' · temp password' : ''}</span></span>
         <span className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{ROLE_LABEL_MAP[u.role] || u.role}{isEditing ? ' ▾' : ' ▸'}</span>
       </button>
@@ -161,6 +162,8 @@ export default function AdminPanel({ onClose }) {
   const [created, setCreated] = useState(null); // { message, mode, inviteSent }
   const [copyLabel, setCopyLabel] = useState('Copy message');
 
+  const [filter, setFilter] = useState('');
+  const [usersError, setUsersError] = useState(false);
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [editingUserId, setEditingUserId] = useState(null);
@@ -170,12 +173,14 @@ export default function AdminPanel({ onClose }) {
 
   async function loadUsers() {
     setUsersLoading(true);
+    setUsersError(false);
     try {
       const snap = await getDocs(usersCol);
       const rankOf = { admin: 0, supervisor: 1, maintainer: 2, reporter: 3, student: 4 };
       const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (rankOf[a.role] ?? 5) - (rankOf[b.role] ?? 5));
       setUsers(rows);
     } catch (e) {
+      setUsersError(true);
       console.error(e);
     } finally {
       setUsersLoading(false);
@@ -313,17 +318,26 @@ export default function AdminPanel({ onClose }) {
     }
   }
 
+  const filteredUsers = users.filter((u) =>
+    [u.name, u.email, ROLE_LABEL_MAP[u.role]].some((item) => item?.toLowerCase().includes(filter.trim().toLowerCase()))
+  );
   return (
-    <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal-card">
-        <div className="modal-header">
-          <h2 className="display">Manage</h2>
-          <button type="button" className="icon-btn" onClick={onClose}>✕</button>
+    <main className="site-width admin-page">
+      <div className="page-header">
+        <div><h1 className="display page-title">Administration</h1>
+          <p className="page-sub">Manage staff access, residence coverage and backups.</p>
         </div>
-
-        <label className="field-label">Add a new account — student, RA, maintainer, supervisor or admin</label>
-        <input className="input" placeholder="Full name" style={{ margin: '6px 0' }} value={name} onChange={(e) => setName(e.target.value)} />
-        <input className="input" placeholder="Email" type="email" style={{ marginBottom: 8 }} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <button type="button" className="badge-btn" onClick={onClose}>Back to dashboard</button>
+      </div>
+      <nav className="admin-links" aria-label="Administration">
+        <a href="#accounts">Accounts</a><a href="#create">New account</a><a href="#coverage">RA coverage</a>
+        <a href="#data">Data &amp; activity</a>
+      </nav>
+      <div className="admin-grid">
+      <section id="create">
+        <h2 className="display">New account</h2>
+        <input className="input" aria-label="Full name" placeholder="Full name" style={{ margin: '6px 0' }} value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="input" aria-label="Email" placeholder="Email" type="email" style={{ marginBottom: 8 }} value={email} onChange={(e) => setEmail(e.target.value)} />
 
         <label className="field-label">Role</label>
         <div className="cat-grid" style={{ marginBottom: 8 }}>
@@ -333,7 +347,6 @@ export default function AdminPanel({ onClose }) {
               className={'cat-btn' + (newRole === r.id ? ' cat-btn-active' : '')}
               onClick={() => setNewRole(r.id)}
             >
-              <span>{ROLE_ICON[r.id]}</span>
               <span className="cat-btn-label">{r.label}</span>
             </button>
           ))}
@@ -360,10 +373,10 @@ export default function AdminPanel({ onClose }) {
         <label className="field-label">How do they get access?</label>
         <div className="cat-grid" style={{ gridTemplateColumns: '1fr 1fr', marginBottom: 8 }}>
           <button type="button" className={'cat-btn' + (accessMode === 'invite' ? ' cat-btn-active' : '')} onClick={() => setAccessMode('invite')}>
-            <span>✉️</span><span className="cat-btn-label">Email invite</span>
+            <InboxIcon /><span className="cat-btn-label">Email invite</span>
           </button>
           <button type="button" className={'cat-btn' + (accessMode === 'temp' ? ' cat-btn-active' : '')} onClick={() => setAccessMode('temp')}>
-            <span>🔑</span><span className="cat-btn-label">Temporary password</span>
+            <KeyIcon /><span className="cat-btn-label">Temporary password</span>
           </button>
         </div>
         {accessMode === 'invite' ? (
@@ -372,7 +385,7 @@ export default function AdminPanel({ onClose }) {
           </p>
         ) : (
           <>
-            <input className="input" placeholder="Temporary password (leave blank to generate one)" style={{ marginBottom: 6 }} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input className="input" aria-label="Temporary password" placeholder="Temporary password (leave blank to generate one)" style={{ marginBottom: 6 }} value={password} onChange={(e) => setPassword(e.target.value)} />
             <p className="dim" style={{ fontSize: 11, margin: '0 0 10px', lineHeight: 1.5 }}>
               You'll get a message to send them. They must choose their own password the first time they sign in.
             </p>
@@ -393,22 +406,24 @@ export default function AdminPanel({ onClose }) {
                   : 'Account created, but the invite email could not be sent. Open their account below and tap "Send password reset email" to try again.'}
               </p>
             )}
-            <textarea className="input" rows={6} readOnly style={{ marginBottom: 8, fontSize: 12 }} value={created.message} />
+            <textarea className="input" aria-label="Account message" rows={6} readOnly style={{ marginBottom: 8, fontSize: 12 }} value={created.message} />
             <button type="button" className="submit-btn" style={{ background: '#5B9BD5' }} onClick={handleCopy}>{copyLabel}</button>
           </div>
         )}
 
-        <div className="dash" style={{ marginBottom: 12 }}></div>
-        <label className="field-label">RA coverage — who looks after each residence</label>
+      </section>
+
+      <section id="coverage">
+        <h2 className="display">RA coverage</h2>
         {(() => {
           const ras = users.filter((u) => u.role === 'reporter' && Array.isArray(u.assignedBlocks) && u.active !== false);
           const rows = RESIDENTIAL_BLOCKS.map((b) => ({ b, names: ras.filter((u) => u.assignedBlocks.includes(b)).map((u) => u.name || u.email) }));
           const uncovered = rows.filter((r) => !r.names.length);
           return (
             <div style={{ marginTop: 8, marginBottom: 16 }}>
-              {usersLoading ? <span className="dim" style={{ fontSize: 12 }}>Loading…</span> : (
+              {usersError ? <p role="alert">Coverage unavailable. Reload accounts to retry.</p> : usersLoading ? <span className="dim" style={{ fontSize: 12 }}>Loading…</span> : (
                 <>
-                  <p style={{ fontSize: 12, margin: '0 0 8px', color: uncovered.length ? '#F2A93C' : '#4FB477' }}>
+                  <p style={{ fontSize: 12, margin: '0 0 8px', color: uncovered.length ? 'var(--public-accent-ink)' : 'var(--public-live-ink)' }}>
                     {RESIDENTIAL_BLOCKS.length - uncovered.length} of {RESIDENTIAL_BLOCKS.length} residences have an RA
                     {uncovered.length ? ' — without one: ' + uncovered.map((r) => blockLabel(r.b)).join(', ') : ''}
                   </p>
@@ -429,13 +444,18 @@ export default function AdminPanel({ onClose }) {
           );
         })()}
 
-        <div className="dash" style={{ marginBottom: 12 }}></div>
-        <label className="field-label">All accounts — tap one to change its role, reset its password, or deactivate it</label>
-        <div style={{ marginTop: 8 }}>
-          {usersLoading ? 'Loading…' : users.length === 0 ? (
-            <p className="dim" style={{ fontSize: 12 }}>No accounts yet.</p>
+      </section>
+
+      <section id="accounts">
+        <h2 className="display">Accounts</h2>
+        <label className="field-label" htmlFor="account-filter">Find an account by name, role or email</label>
+        <input id="account-filter" className="input" type="search" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <div className="accounts-list">
+          {usersError ? <p role="alert">Could not load accounts. <button className="badge-btn" onClick={loadUsers}>Retry</button></p> :
+            usersLoading ? 'Loading…' : !filteredUsers.length ? (
+            <p className="dim">{users.length ? 'No matching accounts.' : 'No accounts yet.'}</p>
           ) : (
-            users.map((u) => (
+            filteredUsers.map((u) => (
               <UserRow
                 key={u.id} u={u} isSelf={u.id === currentUser.uid}
                 isEditing={editingUserId === u.id}
@@ -446,8 +466,11 @@ export default function AdminPanel({ onClose }) {
           )}
         </div>
 
-        <div className="dash" style={{ margin: '16px 0 12px' }}></div>
-        <label className="field-label">Backup</label>
+      </section>
+
+      <section id="data">
+        <h2 className="display">Data &amp; activity</h2>
+        <strong>Backup</strong>
         <p className="dim" style={{ fontSize: 11, margin: '6px 0 8px', lineHeight: 1.5 }}>
           A full copy of everything as one Excel file: every call in the old tracker's layout, a dashboard with charts, summaries, hotspots, notes, reports, accounts and the activity log. Photos are not included. It contains names and contact numbers — keep it private.
         </p>
@@ -482,7 +505,8 @@ export default function AdminPanel({ onClose }) {
             ))}
           </div>
         </details>
+      </section>
       </div>
-    </div>
+    </main>
   );
 }

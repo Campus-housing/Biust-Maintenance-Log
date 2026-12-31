@@ -8,6 +8,8 @@ export function useTickets() {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [offline, setOffline] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!publicMode && !currentUser) {
@@ -20,6 +22,7 @@ export function useTickets() {
       return;
     }
     setLoading(true);
+    setError(null);
     let q;
     if (publicMode) {
       q = publicBoardCol;
@@ -32,7 +35,9 @@ export function useTickets() {
     }
     const unsub = onSnapshot(
       q,
+      { includeMetadataChanges: true },
       (snap) => {
+        setOffline(!!snap.metadata?.fromCache);
         setTickets(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
         setLoading(false);
         setError(null);
@@ -45,7 +50,7 @@ export function useTickets() {
     );
     return unsub;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [publicMode, currentUser, role, specialty, canSeeOversight, isMaintainer]);
+  }, [publicMode, currentUser, role, specialty, canSeeOversight, isMaintainer, attempt]);
 
-  return { tickets, loading, error };
+  return { tickets, loading, error, offline, retry: () => setAttempt((n) => n + 1) };
 }

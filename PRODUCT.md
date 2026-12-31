@@ -1,0 +1,5 @@
+# BIUST Maintenance & Facilities Log
+
+BIUST students use this web app to report residence and campus faults, often from a phone. Guests can send an issue or check the public status board. Signed-in students can follow their own submissions. A resident assistant reviews the inbox for assigned blocks and can log tickets directly. Maintainers handle their assigned work and specialty. Supervisors review campus performance. Administrators manage access, assignments, coverage, backups and the audit log on a separate Cloudflare hostname. The main site excludes administrator access and the admin site has no public board or self-registration.
+
+The public board uses the public copy of each ticket. Never use the staff collection as its fallback. Account roles and the existing Firestore rules control access. The app uses React, Vite and Firebase with an installable web manifest. The site must remain usable by keyboard, touch, in both themes and with reduced motion. Keep the supplied campus photography and BIUST logo.

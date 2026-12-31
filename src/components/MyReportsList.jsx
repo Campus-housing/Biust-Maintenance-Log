@@ -9,7 +9,7 @@ export default function MyReportsList({ tickets, loading, onOpen, onOpenPhoto })
     return <div className="empty-card">You haven't reported anything yet. Tap + to report an issue.</div>;
   }
   return (
-    <div>
+    <div className="ra-reports">
       {sorted.map((t) => (
         <TicketCard key={t.id} ticket={t} onOpen={onOpen} onOpenPhoto={onOpenPhoto} />
       ))}

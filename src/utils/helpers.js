@@ -36,8 +36,8 @@ export function friendlyAuthError(e) {
   if (code === 'auth/requires-recent-login') return 'For security, please log out and log in again, then retry.';
   if (code === 'auth/configuration-not-found') return 'That sign-in method isn\u2019t turned on yet in Firebase — check Authentication > Sign-in method.';
   if (code === 'app/account-disabled') return 'This account has been deactivated. Contact an administrator if you think that is a mistake.';
-  if (code === 'app/not-staff') return 'That is a student account — use the Student tab to sign in.';
-  if (code === 'app/not-student') return 'That is a staff account — use the Staff tab to sign in.';
+  if (code === 'app/not-staff') return 'That is a student account — use Log in on the home page to sign in.';
+  if (code === 'app/not-student') return 'That is a staff account — use the staff portal to sign in.';
   return (e && e.message) || 'Something went wrong. Try again.';
 }
 

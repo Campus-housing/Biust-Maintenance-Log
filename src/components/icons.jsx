@@ -64,3 +64,12 @@ export function CategoryIcon({ id, ...rest }) {
   const Icon = CATEGORY_ICONS[id] || KeyIcon;
   return <Icon {...rest} />;
 }
+
+export const PlusIcon = (p) => <Svg {...p}><path d="M5 12h14M12 5v14" /></Svg>;
+export const ArrowDownIcon = (p) => <Svg {...p}><path d="M12 3v17m-7-7 7 7 7-7" /></Svg>;
+export const CloseIcon = (p) => <Svg {...p}><path d="m6 6 12 12M6 18 18 6" /></Svg>;
+export const ClockIcon = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Svg>;
+export const LockIcon = (p) => <Svg {...p}><rect x="4" y="10" width="16" height="11" rx="3" /><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3" /></Svg>;
+export const DoneIcon = (p) => <Svg {...p}><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></Svg>;
+export const CameraIcon = (p) => <Svg {...p}><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></Svg>;
+export const CalendarIcon = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18" /></Svg>;

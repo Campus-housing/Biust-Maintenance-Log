@@ -13,7 +13,7 @@ export default function TicketCard({ ticket, onOpen, onOpenPhoto }) {
     <button
       type="button"
       className="ticket-card"
-      style={{ borderLeftColor: borderColor }}
+      style={{ "--ticket-color": borderColor }}
       onClick={() => onOpen(ticket.id)}
     >
       <div className="ticket-top">
@@ -58,7 +58,7 @@ export default function TicketCard({ ticket, onOpen, onOpenPhoto }) {
               <span className="dim" style={{ marginLeft: 6 }}>· {String(ticket.assignedTo.name || '').split(' ')[0]}</span>
             )}
           </span>
-          <span className="mono status-pill" style={{ background: st.color + '22', color: st.color }}>
+          <span className={'status-pill tone-' + ticket.status}>
             {st.label.toUpperCase()}
           </span>
         </div>

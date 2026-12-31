@@ -36,7 +36,7 @@ export default function RoomField({ block, value, onChange, label = 'Room / area
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % items.length); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a <= 0 ? items.length - 1 : a - 1)); }
     else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(items[active].v); }
-    else if (e.key === 'Escape') { setOpen(false); }
+    else if (e.key === 'Escape' && open) { e.preventDefault(); setOpen(false); }
   }
 
   const rows = [];
@@ -55,10 +55,10 @@ export default function RoomField({ block, value, onChange, label = 'Room / area
 
   return (
     <div className="combo" ref={wrapRef}>
-      <label className="field-label">{label}</label>
+      <label htmlFor={listId + '-input'} className="field-label">{label}</label>
       <input
         className="input" placeholder="Room number, or pick a common area" value={value} autoComplete="off"
-        role="combobox" aria-expanded={open && items.length > 0} aria-controls={listId} aria-autocomplete="list"
+        id={listId + '-input'} role="combobox"  aria-expanded={open && items.length > 0} aria-controls={listId} aria-autocomplete="list"
         onFocus={() => setOpen(true)}
         onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(-1); }}
         onKeyDown={onKeyDown}

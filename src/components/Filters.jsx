@@ -1,61 +1,42 @@
-import { STATUSES, CATEGORIES, CATEGORY_COLORS } from '../utils/constants';
+import { CATEGORIES } from '../utils/constants';
 import { isArchived } from '../utils/helpers';
-import { SearchIcon, FlagIcon, CategoryIcon } from './icons';
+import { SearchIcon, FlagIcon, CloseIcon } from './icons';
 
-// Idle: tinted outline + text in the chip's own colour. Selected: filled.
-function Chip({ active, color, onClick, children }) {
-  const bg = active ? (color || 'var(--text)') : 'transparent';
-  const bd = active ? (color || 'var(--text)') : (color ? color + '55' : 'var(--border-soft)');
-  const fg = active ? (color ? '#0B1220' : 'var(--bg)') : (color || 'var(--muted)');
-  return (
-    <button type="button" className="chip" style={{ background: bg, borderColor: bd, color: fg }} aria-pressed={!!active} onClick={onClick}>
-      {children}
-    </button>
-  );
-}
-
-export default function Filters({ tickets, search, setSearch, filterStatus, setFilterStatus, filterCategory, setFilterCategory, filterUrgent, setFilterUrgent, filterAssign = 'all', setFilterAssign = () => {}, showMine = false }) {
+export default function Filters({ tickets, filters, update, showMine, staff }) {
+  const { search, status, category, urgent, assign } = filters;
+  const archived = status === 'archived';
   const archivedCount = tickets.filter(isArchived).length;
   const urgentCount = tickets.filter((t) => t.urgent && t.status !== 'done' && !isArchived(t)).length;
-
+  const filtered = search || status !== 'all' || category !== 'all' || urgent || assign !== 'all';
   return (
-    <>
+    <div className="filters" role="search" aria-label="Find reports">
       <div className="search-wrap">
         <span className="search-icon"><SearchIcon size={18} /></span>
-        <input
-          id="searchInput"
-          className="input"
-          placeholder="Search room, location, description..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
+        <input id="searchInput" type="search" className="input" aria-label="Search reports"
+          placeholder="Search by room, location or ticket code" value={search}
+          onChange={(e) => update({ search: e.target.value })} />
       </div>
-      <div className="chip-row">
-        <Chip active={filterStatus === 'all'} onClick={() => setFilterStatus('all')}>All status</Chip>
-        {STATUSES.map((s) => (
-          <Chip key={s.id} active={filterStatus === s.id} color={s.color} onClick={() => setFilterStatus(s.id)}>{s.label}</Chip>
-        ))}
-        <Chip active={filterStatus === 'archived'} color="#8B96AD" onClick={() => setFilterStatus('archived')}>Archived ({archivedCount})</Chip>
-      </div>
-      <div className="chip-row">
-        <Chip active={filterCategory === 'all'} onClick={() => setFilterCategory('all')}>All types</Chip>
-        {CATEGORIES.map((c) => (
-          <Chip key={c.id} active={filterCategory === c.id} color={CATEGORY_COLORS[c.id]} onClick={() => setFilterCategory(c.id)}>
-            <CategoryIcon id={c.id} size={14} /> {c.label}
-          </Chip>
-        ))}
-        <button
-          type="button"
-          className={'chip' + (filterUrgent ? ' chip-urgent-active' : '')}
-          style={filterUrgent ? undefined : { color: '#E15554', borderColor: '#E1555555' }}
-          aria-pressed={!!filterUrgent}
-          onClick={() => setFilterUrgent((u) => !u)}
-        >
-          <FlagIcon size={14} /> Urgent ({urgentCount})
-        </button>
-        {showMine && <Chip active={filterAssign === 'mine'} onClick={() => setFilterAssign(filterAssign === 'mine' ? 'all' : 'mine')}>Mine</Chip>}
-        <Chip active={filterAssign === 'unassigned'} onClick={() => setFilterAssign(filterAssign === 'unassigned' ? 'all' : 'unassigned')}>Unassigned</Chip>
-      </div>
-    </>
+      <select aria-label="Category" className="input" value={category} onChange={(e) => update({ category: e.target.value })}>
+        <option value="all">All categories</option>
+        {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+      </select>
+      {staff && (
+        <select aria-label="Assignment" className="input" value={assign} onChange={(e) => update({ assign: e.target.value })}>
+          <option value="all">All assignments</option>
+          {showMine && <option value="mine">Mine</option>}
+          <option value="unassigned">Unassigned</option>
+        </select>
+      )}
+      <button type="button" className="urgent-filter" aria-pressed={urgent}
+        onClick={() => update({ urgent: !urgent, status: archived || status === 'done' ? 'all' : status })}>
+        <FlagIcon />Urgent ({urgentCount})
+      </button>
+      <button type="button" aria-pressed={archived} onClick={() => update({ status: archived ? 'all' : 'archived', urgent: false })}>
+        Archived ({archivedCount})
+      </button>
+      {filtered && <button type="button" className="clear-filters" onClick={() => update({ search: '', status: 'all', category: 'all', urgent: false, assign: 'all' })}>
+        <CloseIcon />Clear<span className="sr-only"> filters</span>
+      </button>}
+    </div>
   );
 }

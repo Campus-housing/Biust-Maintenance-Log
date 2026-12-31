@@ -1,7 +1,6 @@
 import './inspection.css';
 import { useEffect, useMemo, useState } from 'react';
 import { getDocs } from 'firebase/firestore';
-import * as XLSX from 'xlsx';
 import { ticketsCol } from '../firebase';
 import { useToast } from '../contexts/ToastContext';
 import { formatDuration } from '../utils/helpers';
@@ -31,7 +30,8 @@ export default function WeeklySummaryPanel({ onClose }) {
     try { await navigator.clipboard.writeText(msg); showToast('Summary copied - paste it into WhatsApp'); setText(''); }
     catch { setText(msg); }
   }
-  function download() {
+  async function download() {
+    const XLSX = await import('xlsx');
     const wb = XLSX.utils.book_new();
     Object.entries(weeklySheets(s)).forEach(([name, rows]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name));
     XLSX.writeFile(wb, 'weekly-summary-' + new Date(range.start).toISOString().slice(0, 10) + '.xlsx');

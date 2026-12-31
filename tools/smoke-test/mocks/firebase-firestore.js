@@ -51,13 +51,24 @@ function run(q) {
   return e;
 }
 export async function getDocs(cref) { const e = run(cref); return { size: e.length, empty: e.length === 0, docs: e.map(([id, data]) => ({ id, data: () => data })) }; }
-export function onSnapshot(q, a, b) {
+export function onSnapshot(q, a, b, c) {
   const next = typeof a === 'function' ? a : b;
   const n = q.__col; (subs[n] ||= []);
-  const go = () => { const e = run(q); next({ size: e.length, empty: e.length === 0, docs: e.map(([id, data]) => ({ id, data: () => data })), metadata: { hasPendingWrites: pending > 0, fromCache: offline } }); };
-  subs[n].push(go); setTimeout(go, 0);
-  return () => { subs[n] = subs[n].filter((f) => f !== go); };
+  const go = () => {
+    if (n === 'publicBoard' && !q.__id && window.__boardFixture) {
+      if (window.__boardFixture === 'error') c(new Error('Test board unavailable'));
+      return;
+    }
+    if (q.__id) {
+      const data = col(q.__col).get(q.__id);
+      next({ exists: () => !!data, data: () => data, id: q.__id });
+      return;
+    }
+    const e = run(q); next({ size: e.length, empty: e.length === 0, docs: e.map(([id, data]) => ({ id, data: () => data })), metadata: { hasPendingWrites: pending > 0, fromCache: offline } }); };
+  subs[n].push(go); const timer = setTimeout(go, 0);
+  return () => { clearTimeout(timer); subs[n] = subs[n].filter((f) => f !== go); };
 }
+window.__setBoardFixture = (state) => { window.__boardFixture = state; fire('publicBoard'); };
 window.__mockGet = (c, id) => col(c).get(id);
 window.__mockAll = (c) => [...col(c).entries()].map(([id, d]) => ({ id, ...d }));
 window.__mockSeed = (c, id, data) => { col(c).set(id, data); fire(c); };

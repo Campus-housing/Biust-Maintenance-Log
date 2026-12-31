@@ -1,7 +1,7 @@
-import * as XLSX from 'xlsx';
 import { categoryMeta, statusMeta, semesterOf, resolutionMs, openAgeMs } from './helpers';
 
-export function downloadWorkbook(list, filenameHint) {
+export async function downloadWorkbook(list, filenameHint) {
+  const XLSX = await import('xlsx');
   const headers = ['Code', 'Location', 'Room', 'Category', 'Description', 'Status', 'Urgent', 'Reported By', 'Reported At', 'Resolved At', 'Resolution (hours)', 'Days Open', 'Semester', 'Assigned To', 'Resolved By', 'Notes'];
   const rows = list.map((t) => [
     t.code || '', t.block || '', t.room || '', categoryMeta(t.category).label, t.description || '',

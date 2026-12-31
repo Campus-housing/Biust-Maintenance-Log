@@ -4,10 +4,10 @@ import { specialtyLabel } from '../utils/helpers';
 import { downloadWorkbook } from '../utils/export';
 import { useSubmissionsCount } from '../hooks/useSubmissionsCount';
 
-export default function IdentityCard({ tickets, onOpenManage, onOpenSummary, onOpenInbox, onOpenAccount }) {
+export default function IdentityCard({ tickets, onOpenManage, onOpenSummary, onOpenInbox, onOpenAccount, onLogout, onDashboard, manage }) {
   const {
     currentUser, role, name, specialty, assignedBlocks, publicMode,
-    isAdmin, isMaintainer, isStudent, canSeeOversight, logout, exitPublicMode,
+    isAdmin, isMaintainer, isStudent, canSeeOversight, exitPublicMode,
   } = useAuth();
   const { count: inboxCount, canReview } = useSubmissionsCount();
 
@@ -40,7 +40,7 @@ export default function IdentityCard({ tickets, onOpenManage, onOpenSummary, onO
         </span>
         {extra && <span className="dim" style={{ fontSize: 11 }}>{extra}</span>}
         <span style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {isAdmin && <button type="button" className="badge-btn" onClick={onOpenManage}>Manage</button>}
+          {isAdmin && <button type="button" className="badge-btn" onClick={manage ? onDashboard : onOpenManage}>{manage ? "Dashboard" : "Manage"}</button>}
           {canSeeOversight && <button type="button" className="badge-btn" onClick={onOpenSummary}>Summary</button>}
           {canReview && (
             <button type="button" className="badge-btn" onClick={onOpenInbox} style={inboxCount > 0 ? { borderColor: '#F2A93C', color: '#F2A93C' } : undefined}>
@@ -49,7 +49,7 @@ export default function IdentityCard({ tickets, onOpenManage, onOpenSummary, onO
           )}
           {!isStudent && <button type="button" className="badge-btn" onClick={() => downloadWorkbook(tickets, role || 'export')}>Export</button>}
           <button type="button" className="badge-btn" onClick={onOpenAccount}>Account</button>
-          <button type="button" className="badge-btn" onClick={logout}>Log out</button>
+          <button type="button" className="badge-btn" onClick={onLogout}>Log out</button>
         </span>
       </div>
     </div>

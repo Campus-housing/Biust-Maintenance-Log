@@ -11,3 +11,8 @@ tools/smoke-test/out/
 *.service-account.json
 serviceAccount*.json
 tools/rules-test/node_modules/
+
+dist-admin/
+dist-smoke-admin/
+.wrangler/
+__pycache__/

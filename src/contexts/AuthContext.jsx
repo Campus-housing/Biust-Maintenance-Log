@@ -6,6 +6,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import { auth, db } from '../firebase';
+import { adminSite } from '../utils/portals';
 import { STAFF_ROLES } from '../utils/constants';
 
 const AuthContext = createContext(null);
@@ -44,6 +45,7 @@ export function AuthProvider({ children }) {
   const loadProfile = useCallback(async (user) => {
     const userRef = doc(db, 'users', user.uid);
     let snap = await getDoc(userRef);
+    if (!snap.exists() && adminSite) return { role: null };
     if (!snap.exists()) {
       await setDoc(userRef, {
         email: user.email,
@@ -60,7 +62,7 @@ export function AuthProvider({ children }) {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setCurrentUser(null); setRole(null); setMustChangePassword(false); setEmailVerified(false);
-        setPublicMode(true);
+        setPublicMode(!adminSite);
         setInitializing(false);
         return;
       }
@@ -72,6 +74,9 @@ export function AuthProvider({ children }) {
         const isTeam = STAFF_ROLES.includes(data.role);
         let problem = null;
         if (data.active === false) problem = appError('app/account-disabled', 'This account has been deactivated.');
+        else if (adminSite && data.role !== 'admin') problem = appError('app/admin-only', 'This site is for administrators only. Use the campus site for your account.');
+        else if (!adminSite && data.role === 'admin') problem = appError('app/admin-site', 'This is an administrator account. Use the separate administrator site.');
+        else if (intent && STAFF_ROLES.includes(intent) && data.role !== intent) problem = appError('app/wrong-role', 'This account does not have access to this portal. Use the sign-in link for your role.');
         else if (intent === 'staff' && !isTeam) problem = appError('app/not-staff', 'That is a student account.');
         else if (intent === 'student' && isTeam) problem = appError('app/not-student', 'That is a staff account.');
         if (problem) {
@@ -94,7 +99,7 @@ export function AuthProvider({ children }) {
     return unsub;
   }, [applyProfile, loadProfile]);
 
-  // audience: 'student' | 'staff' — the tab the person signed in from. Signing in on the wrong tab is refused.
+  // Accept a specific portal role or the shared staff entry. Only the profile supplies permissions.
   const signIn = useCallback(async (email, password, audience) => {
     setAuthError('');
     const waiter = new Promise((resolve, reject) => { loginWaitRef.current = { resolve, reject }; });
@@ -112,6 +117,7 @@ export function AuthProvider({ children }) {
   // Self sign-up creates STUDENT accounts only.
   const signUp = useCallback(async (email, password, displayName) => {
     setAuthError('');
+    if (adminSite) throw appError('app/admin-only', 'Sign-up is unavailable here.');
     pendingSignupRef.current = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);

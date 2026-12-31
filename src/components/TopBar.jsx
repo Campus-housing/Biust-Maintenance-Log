@@ -11,10 +11,10 @@ function initialsOf(text) {
 }
 
 // Desktop navigation bar. Phones keep the compact header + identity card.
-export default function TopBar({ tickets, board, theme, onToggleTheme, onOpenManage, onOpenSummary, onOpenInbox, onOpenAccount }) {
+export default function TopBar({ tickets, board, theme, onToggleTheme, onOpenManage, onOpenSummary, onOpenInbox, onOpenAccount, onLogout, onDashboard, manage }) {
   const {
     currentUser, role, name, specialty, assignedBlocks, publicMode,
-    isAdmin, isMaintainer, isStudent, canSeeOversight, logout, exitPublicMode,
+    isAdmin, isMaintainer, isStudent, canSeeOversight, exitPublicMode,
   } = useAuth();
   const { count: inboxCount, canReview } = useSubmissionsCount();
 
@@ -33,10 +33,10 @@ export default function TopBar({ tickets, board, theme, onToggleTheme, onOpenMan
         </div>
 
         <nav className="topbar-nav" aria-label="Main">
-          <button type="button" className="nav-tab nav-tab-active" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+          <button type="button" className={'nav-tab' + (manage ? '' : ' nav-tab-active')} onClick={onDashboard}>
             {board ? 'Dashboard' : 'My reports'}
           </button>
-          {isAdmin && <button type="button" className="nav-tab" onClick={onOpenManage}>Manage</button>}
+          {isAdmin && <button type="button" className={'nav-tab' + (manage ? ' nav-tab-active' : '')} onClick={onOpenManage}>Manage</button>}
           {canSeeOversight && <button type="button" className="nav-tab" onClick={onOpenSummary}>Summary</button>}
           {currentUser && !isStudent && <button type="button" className="nav-tab" onClick={() => downloadWorkbook(tickets, role || 'export')}>Export</button>}
         </nav>
@@ -64,7 +64,7 @@ export default function TopBar({ tickets, board, theme, onToggleTheme, onOpenMan
               </span>
             </button>
           )}
-          {currentUser && <button type="button" className="logout-btn" onClick={logout}>Log out</button>}
+          {currentUser && <button type="button" className="logout-btn" onClick={onLogout}>Log out</button>}
           {publicMode && !currentUser && <button type="button" className="logout-btn" onClick={exitPublicMode}>Log in to report</button>}
         </div>
       </div>

@@ -18,12 +18,11 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
   const filtered = useMemo(() => {
     return tickets
       .filter((t) => {
-        const archived = isArchived(t);
-        if (filterStatus === 'archived') return archived;
-        if (archived) return false;
-        if (filterStatus !== 'all' && t.status !== filterStatus) return false;
+        const archived = !!isArchived(t);
+        if ((filterStatus === 'archived') !== archived) return false;
+        if (!archived && filterStatus !== 'all' && t.status !== filterStatus) return false;
         if (filterCategory !== 'all' && t.category !== filterCategory) return false;
-        if (filterUrgent && !t.urgent) return false;
+        if (filterUrgent && (!t.urgent || t.status === 'done')) return false;
         if (filterAssign === 'mine' && !(t.assignedTo && t.assignedTo.uid === meUid)) return false;
         if (filterAssign === 'unassigned' && t.assignedTo) return false;
         if (!ticketMatchesSearch(t, search)) return false;
@@ -74,13 +73,13 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
     setOpenSections(new Set(sections.filter((s) => s.withReports.length).map((s) => s.key)));
     setOpenLocations(new Set(byBlock.keys()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [search]);
+  }, [search, byBlock]);
 
   if (loading) {
-    return <div className="loading-wrap"><div className="spinner"></div></div>;
+    return <div className="loading-wrap" role="status" aria-label="Loading reports"><div className="spinner"></div></div>;
   }
   if (filtered.length === 0) {
-    return <div className="empty-card">{tickets.length === 0 ? 'No issues logged yet.' : 'Nothing matches these filters.'}</div>;
+    return <div className="empty-card" role="status">{tickets.length === 0 ? 'No issues logged yet.' : 'Nothing matches these filters.'}</div>;
   }
 
   const flip = (setter, key) => setter((prev) => {
@@ -103,6 +102,7 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
   return (
     <div>
       <div className="board-control-row">
+        <h3 className="display">Locations <span>{filtered.length} {filtered.length === 1 ? 'report' : 'reports'}</span></h3>
         <button
           type="button"
           className="expand-board-btn"
@@ -117,8 +117,8 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
         {sections.map((s) => (
           <button
             key={s.key} type="button"
-            className={'section-tile' + (openSections.has(s.key) ? ' section-tile-active' : '') + (s.key === 'residences' ? ' section-tile-photo' : '')}
-            style={s.key === 'residences' ? campusPhotoBackground('04-residences-road.webp', 0.74) : undefined}
+            className={'section-tile' + (openSections.has(s.key) ? ' section-tile-active' : '') + (s.key !== 'other' ? ' section-tile-photo' : '')}
+            style={s.key === 'other' ? undefined : campusPhotoBackground(s.key === 'residences' ? '04-residences-road.webp' : '06-student-centre-exterior.webp', 0.82)}
             onClick={() => flip(setOpenSections, s.key)}
             aria-expanded={openSections.has(s.key)}
           >
@@ -129,7 +129,7 @@ export default function BoardList({ tickets, loading, search, filterStatus, filt
             <span className="section-tile-sub">
               {s.total} {s.total === 1 ? 'report' : 'reports'}{s.withReports.length ? ' · ' + s.withReports.length + (s.withReports.length === 1 ? ' place' : ' places') : ''}
             </span>
-            {s.urgent > 0 && <span className="section-tile-sub" style={{ color: '#E15554', display: 'flex', alignItems: 'center', gap: 5 }}><FlagIcon size={12} /> {s.urgent} urgent</span>}
+            {s.urgent > 0 && <span className="section-tile-sub" style={{ display: 'flex', alignItems: 'center', gap: 5 }}><FlagIcon size={12} /> {s.urgent} urgent</span>}
           </button>
         ))}
       </div>

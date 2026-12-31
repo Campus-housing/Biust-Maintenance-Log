@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import { BLOCKS } from './constants';
 
 // Lightweight keyword guesses — always editable by whoever reviews the draft,
@@ -112,6 +111,7 @@ export function parseIssueText(text) {
 // Contact/Phone, Urgent. Unrecognized columns are ignored, missing ones are
 // left blank for the reviewer to fill in.
 export async function parseIssueFile(file) {
+  const XLSX = await import('xlsx');
   const buffer = await file.arrayBuffer();
   const wb = XLSX.read(buffer, { type: 'array' });
   const sheet = wb.Sheets[wb.SheetNames[0]];

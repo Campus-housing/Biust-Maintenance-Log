@@ -1,27 +1,27 @@
 """Smoke test: build with fake Firebase, load the app headlessly, exercise the key screens.
 Usage (from repo root):
-  npx vite build --config tools/smoke-test/vite.config.smoke.js
-  python3 tools/smoke-test/smoke.py        # serves dist-smoke itself
+  npm run build:smoke
+  python3 tools/smoke-test/smoke.py        # set PW_CHANNEL=chrome for system Chrome
 Screenshots land in tools/smoke-test/out/.
 """
-import os, subprocess, sys, time
+import os, sys, time
 from playwright.sync_api import sync_playwright
+from sites import launch, open_site, switch_site
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.path.join(os.path.dirname(__file__), 'out'); os.makedirs(OUT, exist_ok=True)
 PORT = 8799
-server = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT)], cwd=os.path.join(ROOT, 'dist-smoke'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 time.sleep(1)
 errors, results = [], []
 def check(name, ok): results.append((name, ok)); print(('PASS ' if ok else 'FAIL ') + name)
 def shot(page, name): page.screenshot(path=os.path.join(OUT, name))
 
-try:
+def run_tests():
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = launch(p)
         page = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         page.on('pageerror', lambda e: errors.append(str(e)))
-        page.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
+        open_site(page); time.sleep(0.6)
         page.evaluate("""() => {
           window.__mockSeed('publicBoard', 'public-1', {
           code: 'BPC-20-TEST', block: 'BPC', room: 'Kitchen', category: 'plumbing',
@@ -37,8 +37,8 @@ try:
           reportedAt: new Date().toISOString(), resolvedAt: null
           });
         }"""); time.sleep(0.5)
-        check('logged-out visitors land on the public maintenance page', page.locator('.public-hero').count() == 1 and 'Campus maintenance, in the open.' in page.inner_text('body'))
-        check('landing hero uses the supplied amphitheater photo as its background', '01-amphitheatre.webp' in page.locator('.public-hero-photo').get_attribute('style'))
+        check('logged-out visitors land on the public maintenance page', page.locator('.public-hero').count() == 1 and 'Campus maintenance, in the open.' in ' '.join(page.inner_text('body').split()))
+        check('landing hero features the BIUST tower', '02-admin-building.webp' in page.locator('.public-hero-photo').get_attribute('style'))
         check('landing header uses the supplied BIUST logo', page.locator('.public-brand-logo').get_attribute('src').endswith('03-biust-logo.webp') and page.locator('.public-brand-logo').evaluate('(el) => el.complete && el.naturalWidth > 0'))
         check('landing hero plays its short entrance animation', page.locator('.public-hero-copy').evaluate('(el) => getComputedStyle(el).animationName !== "none"'))
         check('campus photo entrance respects reduced motion', page.locator('.public-hero-photo').evaluate('(el) => getComputedStyle(el, "::before").animationName !== "none"'))
@@ -46,7 +46,7 @@ try:
         check('reduced-motion preference disables landing entrance', page.locator('.public-hero-copy').evaluate('(el) => getComputedStyle(el).animationName === "none"') and page.locator('.public-hero-photo').evaluate('(el) => getComputedStyle(el, "::before").animationName === "none"'))
         page.emulate_media(reduced_motion='no-preference')
         check('public header offers login and student sign-up', page.locator('.public-nav').inner_text().find('Log in') >= 0 and page.locator('.public-nav').inner_text().find('Sign up') >= 0)
-        check('public landing hides the staff sign-in label', 'Staff' not in page.locator('.public-nav').inner_text())
+        check('public landing keeps admin sign-in separate', 'Admin' not in page.locator('.public-nav').inner_text())
         check('public report action opens the no-login submission form', page.get_by_role('button', name='Report an issue').first.is_visible())
         page.locator('.public-nav-actions .badge-btn').click()
         check('public landing theme toggle switches to dark mode', page.evaluate("() => document.documentElement.dataset.theme") == 'dark')
@@ -108,9 +108,10 @@ try:
         page.get_by_role('button', name='Back to status board').click()
         page.locator('.public-brand-mark').click()
         time.sleep(0.2)
-        check('yellow wrench button opens staff sign-in in one click', 'Staff sign in' in page.inner_text('body') and page.locator('[role="tablist"]').count() == 0)
-        check('hidden staff sign-in does not offer student self-sign-up', 'Create a student account' not in page.locator('.auth-card').inner_text())
+        check('wrench button opens staff sign-in in one click', 'Staff sign in' in page.inner_text('body') and page.locator('[role="tablist"]').count() == 0)
+        check('staff sign-in does not offer student self-sign-up', 'Create a student account' not in page.locator('.auth-card').inner_text())
         page.get_by_role('button', name='Back to status board').click(); time.sleep(0.2)
+        switch_site(page, True)
         page.evaluate("""() => {
           const T = (code, block, room, cat, desc, status, rep, res, extra={}) => ({ code, block, room, category: cat, description: desc, reportedBy: 'Test', contact: '', urgent: false, photo: null, status, reportedAt: rep, resolvedAt: res, reportedByUid: 'u', notes: [], ...extra });
           window.__mockSeed('users', 'admin', { email: 'a@x', name: 'Admin Test', role: 'admin' });
@@ -190,6 +191,8 @@ try:
         # ---- Summary: KPIs, bands, trends, location drill-down with RA ----
         page.evaluate("() => { for (const b of document.querySelectorAll('.badge-btn')) if (b.textContent === 'Summary') b.click(); }"); time.sleep(0.5)
         body = page.inner_text('body')
+        page.get_by_text('Resolution times', exact=True).first.wait_for()
+        body = page.inner_text('body')
         check('summary KPI row (Total/Open/Closed/Avg fix)', all(k in body for k in ['Total', 'Open', 'Closed', 'Avg fix']))
         check('summary shows resolution stats', 'Resolution times' in body and 'Average' in body and 'Median' in body)
         check('average = 1d 14h (5h and 72h -> 38h 30m)', '1d 14h' in body)
@@ -255,7 +258,7 @@ S23 fan hae bereke""".encode()
         # ---------------- desktop layout: top bar ----------------
         d = b.new_page(viewport={'width': 1180, 'height': 860}, device_scale_factor=1)
         d.on('pageerror', lambda e: errors.append(str(e)))
-        d.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
+        open_site(d, admin=True); time.sleep(0.6)
         d.evaluate("""() => {
           const T = (code, block, room, cat, desc, status, rep, res, extra={}) => ({ code, block, room, category: cat, description: desc, reportedBy: 'Test', contact: '', urgent: false, photo: null, status, reportedAt: rep, resolvedAt: res, reportedByUid: 'u', notes: [], ...extra });
           window.__mockSeed('users', 'admin', { email: 'a@x', name: 'Thabiso Kolojane', role: 'admin' });
@@ -269,7 +272,7 @@ S23 fan hae bereke""".encode()
         check('desktop: nav tabs for admin', all(k in tb for k in ['Dashboard', 'Manage', 'Summary', 'Export']))
         check('desktop: name, role pill and log out', 'Thabiso Kolojane' in tb and 'ADMIN' in tb.upper() and 'Log out' in tb)
         check('desktop: inbox shows the pending count badge', d.locator('.inbox-pill .count-badge').inner_text().strip() == '1')
-        check('desktop: big page title and semester', 'Report and track campus maintenance issues' in d.inner_text('.page-header') and 'Semester 1' in d.inner_text('.page-header'))
+        check('desktop: big page title and semester', 'Maintenance dashboard' in d.inner_text('.page-header') and 'Semester 1' in d.inner_text('.page-header'))
         d.locator('.theme-seg button[aria-label="Dark mode"]').click(); time.sleep(0.2)
         t1 = d.evaluate("() => document.documentElement.dataset.theme")
         d.locator('.theme-seg button[aria-label="Light mode"]').click(); time.sleep(0.2)
@@ -279,6 +282,7 @@ S23 fan hae bereke""".encode()
         check('desktop: footer total shown', 'total issue' in d.inner_text('body'))
         d.screenshot(path=os.path.join(OUT, '06-desktop-dashboard.png'))
         d.locator('.nav-tab', has_text='Summary').click(); time.sleep(0.5)
+        d.get_by_text('Resolution times', exact=True).first.wait_for()
         check('desktop: Summary tab opens the summary', 'Resolution times' in d.inner_text('body'))
 
         # ---------------- accounts: student vs staff, invites, forced password change, deactivation ----------------
@@ -286,7 +290,7 @@ S23 fan hae bereke""".encode()
         a = b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=1)
         a.on('pageerror', lambda e: errors.append(str(e)))
         a.on('dialog', lambda dlg: dlg.accept())
-        a.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
+        open_site(a); time.sleep(0.6)
         a.locator('.public-nav').get_by_role('button', name='Log in').click(); time.sleep(0.2)
         a.evaluate("""() => {
           window.__mockAuth.register('admin@x.com', 'Adm1n-Pass1', 'admin');
@@ -294,7 +298,9 @@ S23 fan hae bereke""".encode()
         }""")
         def body(): return a.inner_text('body')
         def login(audience, email, pw):
-            if not a.locator('.public-nav').count():
+            if audience == 'Admin':
+                pass
+            elif not a.locator('.public-nav').count():
                 if audience == 'Staff' and 'Staff sign in' in body():
                     pass
                 else:
@@ -317,7 +323,7 @@ S23 fan hae bereke""".encode()
         check('public sign-in hides the role tabs', a.locator('[role=tablist]').count() == 0 and 'Student sign in' in body())
         a.get_by_role('button', name='Back to status board').click(); time.sleep(0.2)
         a.locator('.public-brand-mark').click(); time.sleep(0.2)
-        check('yellow wrench opens staff sign-in without a visible staff tab', 'Staff sign in' in body() and a.locator('[role=tablist]').count() == 0 and 'Create a student account' not in body())
+        check('wrench opens staff sign-in without a visible staff tab', 'Staff sign in' in body() and a.locator('[role=tablist]').count() == 0 and 'Create a student account' not in body())
         a.get_by_role('button', name='Back to status board').click(); time.sleep(0.2)
         a.locator('.public-nav').get_by_role('button', name='Log in').click(); time.sleep(0.2)
         a.locator('.auth-card .link-btn', has_text='Create a student account').click(); time.sleep(0.2)
@@ -345,35 +351,42 @@ S23 fan hae bereke""".encode()
         shot(a, '07-student-home.png')
         logout()
         login('Staff', 's@x.com', 'Sturdy-Pass9')
-        check('a student cannot sign in through hidden staff sign-in', 'student account' in body() and 'My reports' not in body())
+        check('a student cannot sign in through staff sign-in', 'student account' in body() and 'My reports' not in body())
         login('Student', 'admin@x.com', 'Adm1n-Pass1')
-        check('staff cannot sign in through student sign-in', 'staff account' in body())
+        check('admins cannot sign in through student sign-in', 'administrator account' in body())
         login('Staff', 'admin@x.com', 'Adm1n-Pass1')
-        check('admin signs in on the Staff tab', 'Admin Test' in body() and 'Manage' in body())
+        check('staff entry refuses administrators', 'administrator account' in body())
+        switch_site(a, True, ['users'])
+        a.evaluate("window.__mockAuth.register('admin@x.com', 'Adm1n-Pass1', 'admin')")
+        login('Admin', 'admin@x.com', 'Adm1n-Pass1')
+        check('admin signs in on a separate site', 'Admin Test' in body() and 'Manage' in body())
 
         open_manage()
-        check('admin can create any role (5 role choices incl. Student and Admin)', all(a.locator('.modal-card .cat-btn-label', has_text=re.compile(f'^{r}$')).count() >= 1 for r in ['Student', 'RA', 'Maintainer', 'Supervisor', 'Admin']))
-        a.fill('.modal-card input[placeholder="Full name"]', 'Rita RA'); a.fill('.modal-card input[placeholder="Email"]', 'rita@x.com')
-        a.locator('.modal-card .cat-btn-label', has_text=re.compile('^RA$')).click()
-        a.locator('.modal-card .submit-btn', has_text='Create account').click(); time.sleep(1.0)
+        a.locator('.admin-page').wait_for()
+        check('admin can create any role (5 role choices incl. Student and Admin)', all(a.locator('.admin-page .cat-btn-label', has_text=re.compile(f'^{r}$')).count() >= 1 for r in ['Student', 'RA', 'Maintainer', 'Supervisor', 'Admin']))
+        a.fill('.admin-page input[placeholder="Full name"]', 'Rita RA'); a.fill('.admin-page input[placeholder="Email"]', 'rita@x.com')
+        a.locator('.admin-page .cat-btn-label', has_text=re.compile('^RA$')).click()
+        a.locator('.admin-page .submit-btn', has_text='Create account').click(); time.sleep(1.0)
         rd = doc_of('users', 'u:rita@x.com')
         check('RA created by invite: correct role, active, no forced change', rd and rd['role'] == 'reporter' and rd['active'] is True and rd['mustChangePassword'] is False and rd['assignedBlocks'] == [])
-        check('invite email was sent (no password shared)', 'rita@x.com' in a.evaluate("() => window.__mockAuth.log.resets") and 'Invite email sent' in a.inner_text('.modal-card') and 'Temporary password:' not in a.inner_text('.modal-card'))
-        a.fill('.modal-card input[placeholder="Full name"]', 'Mo Maint'); a.fill('.modal-card input[placeholder="Email"]', 'mo@x.com')
-        a.locator('.modal-card .cat-btn-label', has_text=re.compile('^Maintainer$')).click()
-        a.locator('.modal-card .cat-btn-label', has_text=re.compile('^Temporary password$')).click()
-        a.locator('.modal-card .submit-btn', has_text='Create account').click(); time.sleep(1.0)
+        check('invite email was sent (no password shared)', 'rita@x.com' in a.evaluate("() => window.__mockAuth.log.resets") and 'Invite email sent' in a.inner_text('.admin-page') and 'Temporary password:' not in a.inner_text('.admin-page'))
+        a.fill('.admin-page input[placeholder="Full name"]', 'Mo Maint'); a.fill('.admin-page input[placeholder="Email"]', 'mo@x.com')
+        a.locator('#create .cat-btn-label', has_text=re.compile('^Maintainer$')).click()
+        a.locator('.admin-page .cat-btn-label', has_text=re.compile('^Temporary password$')).click()
+        a.locator('.admin-page .submit-btn', has_text='Create account').click(); time.sleep(1.0)
         md = doc_of('users', 'u:mo@x.com')
-        temp_pw = re.search(r'Temporary password: (\S+)', a.locator('.modal-card textarea').input_value()).group(1)
+        temp_pw = re.search(r'Temporary password: (\S+)', a.locator('.admin-page textarea').input_value()).group(1)
         check('maintainer created with a generated temporary password, forced change flagged', md and md['role'] == 'maintainer' and md['mustChangePassword'] is True and len(temp_pw) >= 12)
-        a.locator('.modal-card .user-row', has_text='Rita RA').click(); time.sleep(0.3)
+        a.locator('.admin-page .user-row', has_text='Rita RA').click(); time.sleep(0.3)
         n_before = len(a.evaluate("() => window.__mockAuth.log.resets"))
-        a.locator('.modal-card .badge-btn', has_text='Send password reset email').click(); time.sleep(0.5)
+        a.locator('.admin-page .badge-btn', has_text='Send password reset email').click(); time.sleep(0.5)
         check('admin can trigger a password-reset email for someone else', len(a.evaluate("() => window.__mockAuth.log.resets")) == n_before + 1)
-        a.locator('.modal-card details summary', has_text='Activity log').click(); time.sleep(0.5)
-        check('admin actions are written to the activity log', 'account.create' in a.inner_text('.modal-card') and 'account.reset-password' in a.inner_text('.modal-card'))
-        a.evaluate("() => document.querySelector('.modal-card .icon-btn').click()"); time.sleep(0.3)
+        a.locator('.admin-page details summary', has_text='Activity log').click(); time.sleep(0.5)
+        check('admin actions are written to the activity log', 'account.create' in a.inner_text('.admin-page') and 'account.reset-password' in a.inner_text('.admin-page'))
+        a.evaluate("() => document.querySelector('.admin-page .page-header button').click()"); time.sleep(0.3)
         logout()
+        switch_site(a, False, ['users'])
+        a.evaluate("pw => window.__mockAuth.register('mo@x.com', pw)", temp_pw)
         login('Staff', 'mo@x.com', temp_pw)
         check('temporary-password account is forced to choose a new password', 'Set a new password' in body())
         a.fill('input[placeholder="New password"]', 'short1'); a.fill('input[placeholder="Confirm new password"]', 'short1')
@@ -386,18 +399,22 @@ S23 fan hae bereke""".encode()
         check('Account panel offers password change and email verification', 'Change password' in a.inner_text('.modal-card') and 'Not verified' in a.inner_text('.modal-card'))
         a.evaluate("() => document.querySelector('.modal-card .icon-btn').click()"); time.sleep(0.3)
         logout()
-        login('Staff', 'admin@x.com', 'Adm1n-Pass1'); open_manage()
-        a.locator('.modal-card .user-row', has_text='Mo Maint').click(); time.sleep(0.3)
-        a.locator('.modal-card .badge-btn', has_text='Deactivate account').click(); time.sleep(0.6)
+        switch_site(a, True, ['users'])
+        a.evaluate("window.__mockAuth.register('admin@x.com', 'Adm1n-Pass1', 'admin')")
+        login('Admin', 'admin@x.com', 'Adm1n-Pass1'); open_manage()
+        a.locator('.admin-page .user-row', has_text='Mo Maint').click(); time.sleep(0.3)
+        a.locator('.admin-page .badge-btn', has_text='Deactivate account').click(); time.sleep(0.6)
         check('admin can deactivate an account', doc_of('users', 'u:mo@x.com')['active'] is False)
-        check('admin cannot deactivate or demote themselves', a.locator('.modal-card .user-row', has_text='Admin Test').count() == 1 and (a.locator('.modal-card .user-row', has_text='Admin Test').click() or True) and a.locator('.modal-card .badge-btn', has_text='Deactivate account').count() == 0)
-        a.evaluate("() => document.querySelector('.modal-card .icon-btn').click()"); time.sleep(0.3)
+        check('admin cannot deactivate or demote themselves', a.locator('.admin-page .user-row', has_text='Admin Test').count() == 1 and (a.locator('.admin-page .user-row', has_text='Admin Test').click() or True) and a.locator('.admin-page .badge-btn', has_text='Deactivate account').count() == 0)
+        a.evaluate("() => document.querySelector('.admin-page .page-header button').click()"); time.sleep(0.3)
         logout()
+        switch_site(a, False, ['users'])
+        a.evaluate("window.__mockAuth.register('mo@x.com', 'Fresh-Pass7')")
         login('Staff', 'mo@x.com', 'Fresh-Pass7')
         check('a deactivated account cannot sign in', 'deactivated' in body())
         b.close()
-finally:
-    server.terminate()
+
+run_tests()
 
 check('no uncaught page errors', not errors)
 for e in errors: print('  error:', e)

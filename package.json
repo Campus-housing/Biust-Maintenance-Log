@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:admin": "vite build --mode admin --outDir dist-admin",
+    "build:sites": "npm run build && npm run build:admin",
+    "build:smoke": "vite build --config tools/smoke-test/vite.config.smoke.js && vite build --config tools/smoke-test/vite.config.smoke.js --mode admin --outDir dist-smoke-admin",
     "lint": "oxlint",
     "preview": "vite preview"
   },

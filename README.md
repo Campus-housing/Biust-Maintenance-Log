@@ -2,9 +2,10 @@
 
 A shared, real-time tool for reporting and tracking maintenance issues across BIUST accommodation blocks and campus facilities — built to replace the old WhatsApp "MAINTENANCE&FACILITIES" group, where reports piled up in one long, unsearchable thread with no record of what got fixed.
 
-It's a React app (Vite build, auto-deployed by GitHub Actions) backed by Firebase, installable to a phone's home screen like a native app.
+The React app uses Vite, Firebase and two independent Cloudflare Pages deployments. Both sites use the same Firebase project and existing Firestore rules.
 
-**Live app:** https://yunghit.github.io/Biust-Maintenance-Log/
+- [Campus maintenance](https://biust-maintenance.pages.dev/) provides public reporting and tracking. Sign in as a [student](https://biust-maintenance.pages.dev/student), [resident assistant](https://biust-maintenance.pages.dev/resident-assistant), [maintainer](https://biust-maintenance.pages.dev/maintainer) or [supervisor](https://biust-maintenance.pages.dev/supervisor).
+- [Administrator sign-in](https://biust-maintenance-admin.pages.dev/) is a separate site. Use **Manage** for accounts, RA coverage, data exports and activity. The campus site rejects admin accounts and omits the management bundle.
 
 ---
 
@@ -43,8 +44,8 @@ It's a React app (Vite build, auto-deployed by GitHub Actions) backed by Firebas
 
 ## What it does
 
-- **Public landing page** — opens directly to the live, read-only status board; anyone can report an issue without signing in. Student login and sign-up stay in the top navigation. Staff sign-in is not shown as a public tab; the yellow wrench button opens it directly.
-- **BIUST campus photos** — the landing uses the supplied amphitheater image and university logo. Opening Residences or Campus facilities reveals matching campus photo backdrops; Admin and Student Center locations have their own images.
+- **Public landing page** — check status by location, filter reports and submit a fault without logging in. The wrench opens staff sign-in. Students can sign up and follow review decisions and repair progress on their reports.
+- **BIUST campus photos** — the masthead shows the administration building with controls for switching campus views. Residence and facility photos also appear when exploring locations.
 - **Anyone can report without an account** — a student submits an issue (or pastes/uploads a whole batch at once) with no login required, so casual one-off reporters never end up cluttering the accounts list. It lands in a review queue rather than going straight onto the board.
 - **RAs review before anything becomes official** — the RA for that block sees submissions waiting for them, can edit any field, then accepts (which creates the real ticket, owned by them) or declines. Admin can do this for any block.
 - **Bulk import** — paste a block of text with one issue per line ("F27 lights not working 071..."), or upload a CSV/Excel file, and it's parsed into an editable list before anything is submitted. Built for exactly the "100 issues at once" scenario the old WhatsApp group produced.
@@ -62,7 +63,7 @@ It's a React app (Vite build, auto-deployed by GitHub Actions) backed by Firebas
 - **Subtle motion, with a quiet option** — the public landing hero settles in on load, and interactive board cards respond to hover and press. The animations switch off when reduced motion is requested.
 - **Built to replace the SharePoint tracker, feature for feature** — room autocomplete from the tracker's own per-block lists (and blank/common-area rooms), one-tap common-issue wording, live "open 24d" ageing on every open ticket, speed bands, monthly trends, a per-location view with that location's RA, and an RA-coverage panel for admins. See `docs/TRACKER-PARITY.md`.
 - **Import the old tracker** with a dry-run-first script (`tools/import-legacy/`) that keeps the original dates, statuses and `C-###` ids.
-- **Separate student and staff sign-in.** The login screen has a *Student* tab (anyone can create an account) and a *Staff* tab (admins, supervisors, maintainers and RAs — accounts are created by an admin, who can invite people by email so no password is ever shared). Signing in on the wrong tab is refused.
+- **Separate sign-in** — students can create their own accounts. Administrators create staff accounts. A direct role sign-in verifies the profile for that role. The shared staff entry accepts RAs, maintainers and supervisors.
 - **Account security.** Password rules, forced password change for temporary passwords, admin-triggered password-reset emails, account deactivation, an admin activity log, and security rules that stop anyone promoting themselves.
 - **Bring in the WhatsApp backlog.** Export a group chat from WhatsApp (*Export chat → Without media*) and import the file: the app finds the reports (understanding the "OLD MAIN BOYS ISSUES / ELECTRICITY / F27 lights not working 7144…" style), keeps each message's original date and sender, spots ones someone later replied "done" to, and lets you tick what's still outstanding before anything is saved. It reads the file on your own device — there is no live link into WhatsApp.
 - **Common areas in the room box.** Kitchenettes, ablutions, common rooms, laundries, passages, stairwells (and each campus facility's own areas — dining hall, lab, reception…) are offered first, ahead of the room numbers.
@@ -108,7 +109,7 @@ Assigned RAs can record room inspections, including optional evidence photos. Ad
 - [React](https://react.dev) + [Vite](https://vite.dev) — component-based, built automatically by GitHub Actions on every push
 - [Firebase Authentication](https://firebase.google.com/docs/auth) — email/password (Microsoft sign-in was built and then removed for now — see the roadmap in DOCUMENTATION.md)
 - [Cloud Firestore](https://firebase.google.com/docs/firestore) — real-time database
-- Hosted free on GitHub Pages, deployed via GitHub Actions (no manual build/upload step)
+- Cloudflare Pages hosts the two sites. The original GitHub Pages workflow still builds the campus site under its repository path.
 - Installable PWA (manifest + service worker)
 - [SheetJS](https://sheetjs.com) for Excel export
 
@@ -126,18 +127,41 @@ src/
 public/
   manifest.json, sw.js, icon-192.png, icon-512.png   PWA assets
 .github/workflows/deploy.yml  builds and deploys automatically on every push to main
-vite.config.js                build config — base path must match your repo name
+vite.config.js                build config for both Cloudflare sites and the existing GitHub Pages workflow
 ```
 
-You never run a build command yourself — push to `main` and GitHub Actions builds and deploys it. See [DOCUMENTATION.md](./DOCUMENTATION.md#deployment-github-actions) for how that pipeline works.
+## Build and publish
+
+Use Node 22.12 or later. The default development server runs the campus site. Use `npm run dev -- --mode admin --port 5174` to try the administrator site on another origin.
+
+```sh
+npm ci
+npm run build:sites
+npm run build:smoke
+python tools/smoke-test/smoke.py
+python tools/smoke-test/portals.py
+python tools/smoke-test/e2e_more.py
+python tools/smoke-test/e2e_plans.py
+```
+
+The browser tests use Python Playwright and mock Firebase. Install openpyxl for the workbook tests. Set `PW_CHANNEL=chrome` to use installed Chrome. Never publish either smoke build.
+
+These are direct uploads to separate Pages projects. Pushing a branch does not update either Cloudflare deployment. From an authenticated Wrangler session, publish the production builds with the matching project names.
+
+```sh
+npx wrangler pages deploy dist --project-name biust-maintenance --branch main
+npx wrangler pages deploy dist-admin --project-name biust-maintenance-admin --branch main
+```
+
+If the campus domain changes, set `VITE_PUBLIC_ORIGIN` to its HTTPS origin before building the admin site so invitations point to the right place. Keep Firebase rules deployed and verify permissions when changing roles. Hosting separation does not replace server-side access checks.
 
 ## Quickstart
 
 1. Create a Firebase project (free Spark plan) and turn on Firestore + Email/Password sign-in.
 2. Paste your Firebase config into `src/firebaseConfig.js`.
 3. Publish the security rules from [DOCUMENTATION.md](./DOCUMENTATION.md#security-rules).
-4. Push the whole project to a GitHub repo, then in Settings → Pages set **Source** to **GitHub Actions** (not "Deploy from a branch"). Push to `main` and check the Actions tab — it builds and deploys automatically.
+4. Build and deploy both sites using the instructions above.
 5. Sign up with your own account, then manually set your own role to `admin` in the Firestore console (one-time only — see DOCUMENTATION.md).
-6. From then on, use the in-app **Manage** panel to create maintainer/supervisor accounts and assign RAs to blocks.
+6. Sign in on the administrator site and use **Manage** to create maintainer/supervisor accounts and assign RAs to blocks.
 
 Full step-by-step instructions, the complete data model, security rules, troubleshooting, and the roadmap are all in **[DOCUMENTATION.md](./DOCUMENTATION.md)**.

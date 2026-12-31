@@ -1,21 +1,20 @@
-import SemesterSelect from './SemesterSelect';
-import { currentSemester } from '../utils/helpers';
+import { useAuth } from '../contexts/AuthContext';
+import { portals } from '../utils/portals';
 
-// Big page title + semester line, with the semester picker on the right (desktop layout).
-export default function PageHeader({ board, semesterId, semesterLabel, onSemesterChange }) {
-  const isCurrent = semesterId === currentSemester().id;
+const titles = {
+  student: 'My reports', reporter: 'Residence reports', maintainer: 'Work queue',
+  supervisor: 'Campus overview', admin: 'Maintenance dashboard',
+};
+
+export default function PageHeader({ board, picker }) {
+  const { role, name } = useAuth();
   return (
     <div className="page-header">
       <div>
-        <h1 className="display page-title">{board ? 'Report and track campus maintenance issues' : "Track the issues you've reported"}</h1>
-        {board && <p className="page-sub">{semesterLabel}{isCurrent ? ' (current)' : ''}</p>}
+        <h1 className="display page-title">{titles[role]}</h1>
+        <p className="page-sub">{role === 'student' && name ? 'Hi, ' + name.split(' ')[0] + '. ' : ''}{role === 'admin' ? 'Review campus tickets and assign repairs to the maintenance team.' : portals[role]?.task}</p>
       </div>
-      {board && (
-        <div className="page-semester">
-          <span className="dim">Showing</span>
-          <SemesterSelect value={semesterId} onChange={onSemesterChange} />
-        </div>
-      )}
+      {board && picker}
     </div>
   );
 }

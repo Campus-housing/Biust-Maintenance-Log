@@ -1,9 +1,9 @@
-import base64, io, os, subprocess, sys, time, zipfile, warnings
+import base64, io, os, sys, time, zipfile, warnings
 warnings.simplefilter('ignore')
 import openpyxl
 from playwright.sync_api import sync_playwright
+from sites import launch, open_site, switch_site
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')); OUT = os.path.join(ROOT, 'tools', 'smoke-test', 'out', 'e2e-more'); os.makedirs(OUT, exist_ok=True); PORT = 8805
-server = subprocess.Popen([sys.executable, '-m', 'http.server', str(PORT)], cwd=os.path.join(ROOT, 'dist-smoke'), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1)
 errors, results = [], []
 def check(name, ok): results.append((name, ok)); print(('PASS ' if ok else 'FAIL ') + name)
 def login(page, uid, role, blocks=None):
@@ -14,17 +14,18 @@ def open_tool(page, label):
 def close(page): page.evaluate("() => document.querySelector('.modal-card .icon-btn').click()"); time.sleep(0.3)
 def logout(page): page.evaluate("() => { window.__mockAuth.setUser(null); }"); time.sleep(0.4)
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==')
-try:
+def run_tests():
     with sync_playwright() as p:
-        b = p.chromium.launch(); ctx = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True); ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
+        b = launch(p); ctx = b.new_context(viewport={'width': 390, 'height': 844}, accept_downloads=True); ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
         page = ctx.new_page(); page.on('pageerror', lambda e: errors.append(str(e))); page.on('dialog', lambda d: d.accept())
-        page.goto(f'http://localhost:{PORT}/index.html', wait_until='load'); time.sleep(0.6)
+        open_site(page); time.sleep(0.6)
         sem = page.evaluate("() => null"); SEM = '2026-27-S1'
 
         # ---------- who sees which tools
         login(page, 'ra1', 'reporter', ['1']); check('an RA gets Room inspection + Room history', menu(page) == ['Room inspection', 'Room history']); page.locator('.insp-backdrop').click(); logout(page)
         login(page, 'sup1', 'supervisor'); check('a supervisor gets all five tools', menu(page) == ['Room inspection', 'Inspection overview', 'Room history', 'Weekly summary', 'Planned maintenance']); page.locator('.insp-backdrop').click(); logout(page)
 
+        switch_site(page, True)
         # ---------- inspection overview (admin)
         room_ok = {'room': '1', 'beds': 2, 'usesKey': True, 'keys': 1, 'a': {'items': {}}, 'b': {'items': {}}, 'shared': {}, 'comment': '', 'at': '2026-12-02T09:00:00Z', 'by': 'Ra One'}
         def insp(block, status, rooms, by='Ra One'): return {'block': block, 'semesterId': SEM, 'semesterLabel': '2026/27 Semester 1', 'status': status, 'inspectorUid': 'x', 'inspectorName': by, 'createdAt': '2026-12-01T08:00:00Z', 'updatedAt': '2026-12-03T08:00:00Z', 'rooms': rooms}
@@ -50,6 +51,7 @@ try:
         check('a single block report downloads on its own', dl2.value.suggested_filename == '26Block_InspectionSM1_Block2.xlsx')
         close(page); logout(page)
 
+        switch_site(page, False)
         # ---------- room history (RA)
         def tk(i, room, cat, desc, status, rep, res=None): return {'code': 'T' + str(i), 'block': '1', 'room': room, 'category': cat, 'description': desc, 'status': status, 'urgent': False, 'reportedAt': rep, 'resolvedAt': res}
         page.evaluate("""([a, b, c, d]) => { ['a', 'b', 'c', 'd'].forEach((k, n) => window.__mockSeed('publicBoard', 'h' + k, [a, b, c, d][n])); }""",
@@ -101,6 +103,9 @@ try:
         page.evaluate("() => { window.__mockSetOffline(false); window.dispatchEvent(new Event('online')); }"); time.sleep(0.8)
         check('pending inspection edits clear after reconnection', page.locator('.insp-sync').inner_text() == 'All saved' and page.evaluate('() => window.__mockPending() === 0'))
         b.close()
-finally:
-    server.terminate()
+
+run_tests()
 print(f"\n{sum(1 for _, ok in results if ok)} passed, {sum(1 for _, ok in results if not ok)} failed; page errors: {errors[:3]}")
+
+if errors or not all(ok for _, ok in results):
+    sys.exit(1)
